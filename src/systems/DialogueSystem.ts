@@ -4,7 +4,9 @@
  * Données : src/data/dialogues.json.
  */
 import Phaser from 'phaser';
-import { CONTOUR, GAME_H, GAME_W, PALETTES } from '../config';
+import { armillary } from '../art/armillary';
+import { panel } from '../art/ui';
+import { CONTOUR, GAME_H, GAME_W } from '../config';
 import { controls } from '../input/Controls';
 import { txt, wrap, type PixelText } from '../ui/Text';
 import { DIALOGUES, type DialogueEvent, type DialogueLine } from './data';
@@ -27,6 +29,7 @@ export class DialogueSystem {
   private root: Phaser.GameObjects.Container;
   private portrait: Phaser.GameObjects.Container;
   private portraitFill: Phaser.GameObjects.Rectangle;
+  private portraitImg: Phaser.GameObjects.Image;
   private portraitInitial: PixelText;
   private nameText: PixelText;
   private bodyText: PixelText;
@@ -38,17 +41,14 @@ export class DialogueSystem {
   constructor(private scene: Phaser.Scene, private onOpen: () => void, private onClose: () => void) {
     const s = scene;
     this.root = s.add.container(0, 0).setDepth(5000).setVisible(false);
-    const box = s.add.rectangle(6, BOX_Y, GAME_W - 12, BOX_H, CONTOUR, 0.94).setOrigin(0);
-    box.setStrokeStyle(2, PALETTES.celte.bronze);
-    const inner = s.add.rectangle(9, BOX_Y + 3, GAME_W - 18, BOX_H - 6).setOrigin(0).setStrokeStyle(1, PALETTES.grece.bronzeDore, 0.6);
+    const box = panel(s, 6, BOX_Y, GAME_W - 12, BOX_H, 0.94);
 
-    // Portrait 64x64 encadré de bronze ciselé (placeholder géométrique).
-    this.portrait = s.add.container(14, BOX_Y + 6);
-    const frame = s.add.rectangle(0, 0, 64, 64, PALETTES.celte.bronze).setOrigin(0);
-    const frame2 = s.add.rectangle(2, 2, 60, 60, PALETTES.grece.bronzeDore).setOrigin(0);
-    this.portraitFill = s.add.rectangle(4, 4, 56, 56, 0x555555).setOrigin(0);
-    this.portraitInitial = txt(s, 32, 34, '?', { color: '#1a1412', origin: 0.5 }).setScale(3);
-    this.portrait.add([frame, frame2, this.portraitFill, this.portraitInitial]);
+    // Portrait 64x64 (PNG fourni ou dessin par code, cadre de bronze ciselé compris).
+    this.portrait = s.add.container(14, BOX_Y + 10);
+    this.portraitImg = s.add.image(0, 0, 'portrait_leo').setOrigin(0);
+    this.portraitFill = s.add.rectangle(0, 0, 64, 64, CONTOUR).setOrigin(0).setVisible(false);
+    this.portraitInitial = txt(s, 32, 34, '?', { color: '#1a1412', origin: 0.5 }).setScale(3).setVisible(false);
+    this.portrait.add([this.portraitFill, this.portraitImg, this.portraitInitial]);
 
     this.nameText = txt(s, 0, BOX_Y + 8, '', { color: '#d98a2b' });
     this.bodyText = txt(s, 0, BOX_Y + 22, '', { spacing: 2 });
@@ -56,7 +56,7 @@ export class DialogueSystem {
     s.tweens.add({ targets: this.arrow, alpha: 0.2, yoyo: true, repeat: -1, duration: 400 });
     for (let i = 0; i < 2; i++) this.choiceTexts.push(txt(s, 0, 0, '', { color: '#9ea8ad' }));
     this.choiceCursor = s.add.image(0, 0, 'curseur').setOrigin(0, 0.5).setVisible(false);
-    this.root.add([box, inner, this.portrait, this.nameText, this.bodyText, this.arrow, ...this.choiceTexts, this.choiceCursor]);
+    this.root.add([...box, this.portrait, this.nameText, this.bodyText, this.arrow, ...this.choiceTexts, this.choiceCursor]);
   }
 
   /** Lance un dialogue par son identifiant (mis en file si un autre est en cours). */
@@ -90,20 +90,16 @@ export class DialogueSystem {
       // Scène 0 : atelier contemporain, palette désaturée, éclairage de lampe, sphère armillaire.
       const s = this.scene;
       const bg = s.add.rectangle(0, 0, GAME_W, GAME_H, 0x2a2420).setOrigin(0);
-      const glow = s.add.circle(GAME_W / 2, 92, 80, 0xd8cbb8, 0.12);
-      const table = s.add.rectangle(GAME_W / 2, 150, 260, 14, 0x4a3f36).setStrokeStyle(1, CONTOUR);
+      const glow = s.add.image(GAME_W / 2, 108, 'lueur').setScale(4).setAlpha(0.14).setTint(0xd8cbb8);
+      const table = s.add.rectangle(GAME_W / 2, 150, 260, 14, 0x4a3f36).setOrigin(0.5, 0);
+      const edge = s.add.rectangle(GAME_W / 2, 164, 260, 2, CONTOUR).setOrigin(0.5, 0);
       const cx = GAME_W / 2;
-      const cy = 112;
-      const sphere = s.add.graphics().setPosition(cx, cy);
-      const dog = s.add.image(cx + 70, 146, 'dog');
-      const hero = s.add.image(cx - 60, 150, 'hero').setOrigin(0.5, 1);
-      this.mood = s.add.container(0, 0, [bg, glow, table, sphere, hero, dog]).setDepth(4900);
-      sphere.lineStyle(2, 0xb9a56a).strokeCircle(0, 0, 30);
-      sphere.lineStyle(1, 0xb9a56a).strokeEllipse(0, 0, 60, 18).strokeEllipse(0, 0, 18, 60);
-      sphere.fillStyle(0xc59b27).fillCircle(0, 0, 4);
-      s.tweens.add({ targets: sphere, angle: 360, duration: 9000, repeat: -1 });
+      const sphere = armillary(s, cx, 108, 1);
+      const dog = s.add.image(cx + 70, 152, 'dog').setOrigin(0.5, 1);
+      const hero = s.add.image(cx - 60, 154, 'hero').setOrigin(0.5, 1);
+      this.mood = s.add.container(0, 0, [bg, glow, table, edge, sphere, hero, dog]).setDepth(4900);
     } else if (mood !== 'atelier' && this.mood) {
-      this.scene.tweens.killTweensOf(this.mood.list);
+      this.mood.each((o: Phaser.GameObjects.GameObject) => this.scene.tweens.killTweensOf(o));
       this.mood.destroy();
       this.mood = null;
     }
@@ -115,10 +111,15 @@ export class DialogueSystem {
     const hasPortrait = !!sp.portrait;
     this.portrait.setVisible(hasPortrait);
     if (hasPortrait) {
-      this.portraitFill.setFillStyle(Phaser.Display.Color.HexStringToColor(sp.portrait!).color);
-      this.portraitInitial.setText(sp.name.charAt(0));
+      // Image de la voix si elle existe ; sinon pastille de couleur et initiale.
+      const key = `portrait_${line.speaker}`;
+      const known = this.scene.textures.exists(key);
+      this.portraitImg.setVisible(known);
+      if (known) this.portraitImg.setTexture(key);
+      this.portraitFill.setVisible(!known).setFillStyle(Phaser.Display.Color.HexStringToColor(sp.portrait!).color);
+      this.portraitInitial.setVisible(!known).setText(sp.name.charAt(0));
     }
-    const x = hasPortrait ? 88 : 18;
+    const x = hasPortrait ? 90 : 20;
     this.nameText.setPosition(x, BOX_Y + 8).setText(sp.name).setColor(sp.color);
     this.bodyText.setPosition(x, sp.name ? BOX_Y + 22 : BOX_Y + 12);
     // Césure calculée une fois pour toutes : le texte progressif ne saute plus d'une ligne à l'autre.

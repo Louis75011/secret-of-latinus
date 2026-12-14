@@ -4,6 +4,7 @@
  * Toute fenêtre ouverte met WorldScene en pause.
  */
 import Phaser from 'phaser';
+import { panel } from '../art/ui';
 import { CONTOUR, GAME_H, GAME_W, PALETTES, PORTAIL_URL } from '../config';
 import { txt, type PixelText } from '../ui/Text';
 import { controls } from '../input/Controls';
@@ -15,7 +16,7 @@ import type { Character } from '../entities/Character';
 import type { WorldScene } from './WorldScene';
 
 interface Gauge {
-  frame: Phaser.GameObjects.Rectangle;
+  frame: Phaser.GameObjects.NineSlice;
   name: PixelText;
   hp: Phaser.GameObjects.Rectangle;
   hpText: PixelText;
@@ -100,30 +101,31 @@ export class UIScene extends Phaser.Scene {
 
   private buildHud(): void {
     this.hud = this.add.container(0, 0).setDepth(4000);
-    const mk = (x: number, label: string): Gauge => {
-      const y = GAME_H - 30;
-      const frame = this.add.rectangle(x, y, 150, 26, CONTOUR, 0.85).setOrigin(0).setStrokeStyle(1, PALETTES.celte.bronze);
-      const name = txt(this, x + 4, y + 4, label, { color: '#d98a2b' });
-      const hpText = txt(this, x + 52, y + 4, '');
-      const hpBg = this.add.rectangle(x + 96, y + 5, 50, 6, 0x3a1a1a).setOrigin(0);
-      const hp = this.add.rectangle(x + 96, y + 5, 50, 6, 0xa84a32).setOrigin(0);
-      const stBg = this.add.rectangle(x + 4, y + 16, 104, 6, 0x262329).setOrigin(0);
-      const st = this.add.rectangle(x + 4, y + 16, 104, 6, PALETTES.grece.bronzeDore).setOrigin(0);
-      const stText = txt(this, x + 112, y + 15, '', { color: '#e0a938' });
-      const pips = [0, 1, 2, 3].map((i) => this.add.rectangle(x + 4 + i * 10, y - 6, 8, 4, PALETTES.celte.ambre).setOrigin(0).setVisible(false));
-      this.hud.add([frame, name, hpText, hpBg, hp, stBg, st, stText, ...pips]);
+    const mk = (x: number, label: string, med: string): Gauge => {
+      const y = GAME_H - 44;
+      const [fill, frame] = panel(this, x, y, 150, 38, 0.88) as [Phaser.GameObjects.Rectangle, Phaser.GameObjects.NineSlice];
+      const face = this.add.image(x + 9, y + 11, med).setOrigin(0);
+      const name = txt(this, x + 30, y + 9, label, { color: '#d98a2b' });
+      const heart = this.add.image(x + 90, y + 9, 'ic_coeur').setOrigin(0);
+      const hpText = txt(this, x + 144, y + 9, '', { align: 'right', origin: [1, 0] });
+      const hpBg = this.add.rectangle(x + 30, y + 20, 112, 4, 0x3a1a1a).setOrigin(0);
+      const hp = this.add.rectangle(x + 30, y + 20, 112, 4, 0xa84a32).setOrigin(0);
+      const stBg = this.add.rectangle(x + 30, y + 27, 84, 3, 0x262329).setOrigin(0);
+      const st = this.add.rectangle(x + 30, y + 27, 84, 3, PALETTES.grece.bronzeDore).setOrigin(0);
+      const stText = txt(this, x + 144, y + 25, '', { color: '#e0a938', align: 'right', origin: [1, 0] }).setVisible(false);
+      const pips = [0, 1, 2, 3].map((i) => this.add.rectangle(x + 9 + i * 10, y - 6, 8, 4, PALETTES.celte.ambre).setOrigin(0).setVisible(false));
+      this.hud.add([fill, frame, face, name, heart, hpText, hpBg, hp, stBg, st, stText, ...pips]);
       return { frame, name, hp, hpText, st, stText, pips };
     };
-    this.gauges = [mk(6, 'LÉO'), mk(160, 'ARGOS')];
+    this.gauges = [mk(6, 'LÉO', 'med_leo'), mk(160, 'ARGOS', 'med_argos')];
 
     this.weaponText = txt(this, GAME_W - 6, 6, '', { align: 'right', origin: [1, 0], outline: true });
 
     // Icône de flair (odorat d'Argos).
-    const nose = this.add.circle(0, 0, 7, CONTOUR).setStrokeStyle(1, PALETTES.celte.ambre);
-    const dot = this.add.circle(0, 0, 3, PALETTES.celte.ambre);
-    const lbl = txt(this, 11, -4, 'FLAIR', { color: '#d98a2b', outline: true });
-    this.scentIcon = this.add.container(GAME_W - 58, GAME_H - 18, [nose, dot, lbl]).setAlpha(0.25);
-    this.tweens.add({ targets: dot, scale: 1.6, yoyo: true, repeat: -1, duration: 350 });
+    const nose = this.add.image(0, 0, 'ic_flair').setOrigin(0, 0.5);
+    const lbl = txt(this, 17, -4, 'FLAIR', { color: '#d98a2b', outline: true });
+    this.scentIcon = this.add.container(GAME_W - 66, GAME_H - 18, [nose, lbl]).setAlpha(0.25);
+    this.tweens.add({ targets: nose, alpha: 0.5, yoyo: true, repeat: -1, duration: 350 });
 
     this.hud.add([this.weaponText, this.scentIcon]);
   }
@@ -134,11 +136,11 @@ export class UIScene extends Phaser.Scene {
     const chars: Character[] = [w.hero, w.dog];
     chars.forEach((c, i) => {
       const g = this.gauges[i];
-      g.hp.width = 50 * (c.hp / c.maxHp);
+      g.hp.width = 112 * (c.hp / c.maxHp);
       g.hpText.setText(c.ko ? 'K.O.' : `${c.hp}/${c.maxHp}`);
-      g.st.width = 104 * (c.stamina / 100);
+      g.st.width = 84 * (c.stamina / 100);
       g.stText.setText(`${Math.floor(c.stamina)}%`).setColor(c.stamina >= 100 ? '#e0a938' : '#9ea8ad');
-      g.frame.setStrokeStyle(c.controlled ? 2 : 1, c.controlled ? PALETTES.grece.bronzeDore : PALETTES.celte.bronze);
+      g.frame.setTint(c.controlled ? 0xffffff : 0x8a8a8a);
       g.name.setColor(c.controlled ? '#e0a938' : '#7a6a4f');
     });
     const lvl = w.hero.chargeLevel;

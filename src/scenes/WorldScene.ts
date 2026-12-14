@@ -12,13 +12,27 @@ import type { ScentNode, WorldApi } from '../entities/types';
 import { controls } from '../input/Controls';
 import { bus, EV, GameState } from '../systems/GameState';
 import { DIALOGUES, FORMULAS, INGREDIENTS, ITEMS } from '../systems/data';
-import { CONTOUR, PALETTES } from '../config';
+import { PALETTES, GAME_H, GAME_W } from '../config';
+import { buildGround, WORLD_H, WORLD_W } from '../art/tiles';
+import { Settings } from '../systems/Settings';
 import { txt, type PixelText } from '../ui/Text';
 
 const C = PALETTES.celte;
-export const WORLD_W = 1200;
-export const WORLD_H = 540;
+export { WORLD_H, WORLD_W };
 const START: Point = { x: 120, y: 300 };
+
+/** Mares (zones d'eau infranchissables) et chemins de terre : géométrie du prototype. */
+const PONDS = [
+  { x: 250, y: 330, w: 110, h: 50 },
+  { x: 420, y: 360, w: 120, h: 56 }
+];
+const PATHS = [
+  { x: 100, y: 286, w: 680, h: 22 },
+  { x: 780, y: 270, w: 200, h: 22 }
+];
+const VILLAGE = { x: 760, y: 60, w: 420, h: 420 };
+
+type Mur = 'haie' | 'pal' | 'palb' | 'porte' | 'fer';
 
 interface Npc {
   id: string;
@@ -42,9 +56,13 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   walls!: Phaser.Physics.Arcade.StaticGroup;
   /** Obstacles franchissables par Argos seulement (trous de haie). */
   holes!: Phaser.Physics.Arcade.StaticGroup;
-  private gate: Phaser.GameObjects.Rectangle | null = null;
+  private gate: Phaser.GameObjects.TileSprite | null = null;
   private plate!: Phaser.GameObjects.Image;
-  private jar!: Phaser.GameObjects.Rectangle;
+  private jar!: Phaser.GameObjects.Image;
+  private shadows: { shadow: Phaser.GameObjects.Image; owner: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image; dy: number }[] = [];
+  private water: Phaser.GameObjects.TileSprite[] = [];
+  private mist!: Phaser.GameObjects.TileSprite;
+  private waterT = 0;
   private triggers: Trigger[] = [];
   private embers!: Phaser.Physics.Arcade.Group;
   private koTimer = 0;
@@ -68,6 +86,8 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     this.nodes = [];
     this.npcs = [];
     this.triggers = [];
+    this.shadows = [];
+    this.water = [];
 
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
     this.walls = this.physics.add.staticGroup();
@@ -84,6 +104,10 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     this.hero.controlled = true;
 
     this.boars.push(new Boar(this, 340, 270), new Boar(this, 430, 210));
+    this.addShadow(this.hero, 1, 1);
+    this.addShadow(this.dog, 1, 1);
+    this.boars.forEach((b) => this.addShadow(b, 1, 1));
+    this.buildAmbiance();
 
     const chars = [this.hero, this.dog];
     this.physics.add.collider(chars, this.walls);
@@ -96,7 +120,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     const isBoar = (o: unknown) => o instanceof Boar;
     this.physics.add.overlap(chars, this.boars, (x, y) => {
       const [boar, c] = pair<Boar, Character>(x, y, isBoar);
-      if (!boar.dead) c.hurt(boar.contactDamage, boar.feet);
+      if (!boar.dead && c.hurt(boar.contactDamage, boar.feet)) this.shake(0.006, 110);
     });
     this.physics.add.collider(this.embers, this.walls, (x, y) => {
       const e = (this.embers.contains(x as Phaser.GameObjects.GameObject) ? x : y) as Phaser.GameObjects.GameObject;
@@ -133,25 +157,32 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   // ---------------------------------------------------------------- Décor
 
   private buildGround(): void {
-    this.add.rectangle(0, 0, WORLD_W, WORLD_H, C.mousse).setOrigin(0).setDepth(-1000);
-    const g = this.add.graphics().setDepth(-999);
-    const rnd = new Phaser.Math.RandomDataGenerator(['carnutes']);
-    for (let i = 0; i < 260; i++) {
-      g.fillStyle(rnd.pick([0x34492d, 0x45603b, 0x4a3728]), 0.6);
-      g.fillRect(rnd.between(0, WORLD_W), rnd.between(0, WORLD_H), rnd.between(2, 6), rnd.between(1, 3));
-    }
-    // Chemin de terre vers l'oppidum.
-    g.fillStyle(0x6b5538, 0.8);
-    g.fillRect(100, 286, 680, 22);
-    g.fillRect(780, 270, 200, 22);
-    // Brume légère sur les marais.
-    const mist = this.add.graphics().setDepth(900).setAlpha(0.12);
-    mist.fillStyle(0xd8cbb8).fillRect(0, 0, 720, WORLD_H);
+    buildGround(this, PONDS, PATHS, VILLAGE);
+    this.add.image(0, 0, 'sol').setOrigin(0).setDepth(-1000);
   }
 
-  /** Mur statique visible (rectangle) avec corps physique. */
-  private wall(x: number, y: number, w: number, h: number, color: number, group = this.walls): Phaser.GameObjects.Rectangle {
-    const r = this.add.rectangle(x, y, w, h, color).setOrigin(0).setStrokeStyle(1, CONTOUR);
+  /** Brume en parallaxe, lucioles et ombres : l'ambiance du marais. */
+  private buildAmbiance(): void {
+    this.mist = this.add.tileSprite(0, 0, GAME_W, GAME_H, 'brume').setOrigin(0).setScrollFactor(0).setDepth(900).setAlpha(0.15);
+    const rnd = new Phaser.Math.RandomDataGenerator(['lucioles']);
+    for (let i = 0; i < 16; i++) {
+      const x = rnd.between(40, 700);
+      const y = rnd.between(60, 500);
+      const f = this.add.image(x, y, 'luciole').setDepth(2500).setAlpha(0);
+      this.tweens.add({ targets: f, alpha: { from: 0, to: 1 }, duration: rnd.between(700, 1400), yoyo: true, repeat: -1, delay: rnd.between(0, 2000) });
+      this.tweens.add({ targets: f, x: x + rnd.between(-18, 18), y: y + rnd.between(-14, 14), duration: rnd.between(2500, 4500), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+  }
+
+  private addShadow(owner: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, scale = 1, dy = 0): void {
+    const shadow = this.add.image(owner.x, owner.y, 'ombre').setAlpha(0.4).setScale(scale).setOrigin(0.5, 0.6);
+    this.shadows.push({ shadow, owner, dy });
+  }
+
+  /** Mur statique visible (tuiles) avec corps physique. */
+  private wall(x: number, y: number, w: number, h: number, kind: Mur, group = this.walls): Phaser.GameObjects.TileSprite {
+    const key = kind === 'haie' ? 'haie' : kind === 'fer' ? 'fer' : kind === 'porte' ? 'porte_h' : `${kind}_${w >= h ? 'h' : 'v'}`;
+    const r = this.add.tileSprite(x, y, w, h, key).setOrigin(0);
     r.setDepth(y + h);
     group.add(r);
     return r;
@@ -159,14 +190,16 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
 
   private tree(x: number, y: number): void {
     this.add.image(x, y, 'tree').setOrigin(0.5, 1).setDepth(y);
+    const sh = this.add.image(x + 2, y - 1, 'ombre').setAlpha(0.35).setScale(1.5, 1.2).setDepth(-300);
+    void sh;
     const trunk = this.add.rectangle(x - 5, y - 6, 10, 6, 0, 0).setOrigin(0);
     this.walls.add(trunk);
   }
 
+  /** Mare : corps infranchissable invisible, eau en tuiles animées (deux images). */
   private pond(x: number, y: number, w: number, h: number): void {
-    const r = this.wall(x, y, w, h, 0x2f4a4a);
-    r.setDepth(-500);
-    this.add.rectangle(x + 4, y + 4, w - 8, 3, 0x5f7f7a, 0.6).setOrigin(0).setDepth(-499);
+    this.walls.add(this.add.rectangle(x, y, w, h, 0, 0).setOrigin(0));
+    this.water.push(this.add.tileSprite(x, y, w, h, 'eau', 0).setOrigin(0).setDepth(-500));
   }
 
   private node(ingredient: string, x: number, y: number): void {
@@ -201,35 +234,31 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
 
   /** Enclos de haies (trou réservé à Argos), dalle et palissade qui s'ouvre. */
   private buildSecret(): void {
-    const hedge = 0x2a3d24;
-    this.wall(166, 0, 8, 134, hedge);
-    this.wall(0, 126, 80, 8, hedge);
-    this.wall(100, 126, 74, 8, hedge);
+    this.wall(166, 0, 8, 134, 'haie');
+    this.wall(0, 126, 80, 8, 'haie');
+    this.wall(100, 126, 74, 8, 'haie');
     // Trou dans la haie : seul Argos passe.
-    const hole = this.wall(80, 126, 20, 8, hedge, this.holes);
-    hole.setStrokeStyle(1, 0x1a1412);
+    this.wall(80, 126, 20, 8, 'haie', this.holes).setTint(0x8a8a8a);
     this.add.rectangle(84, 128, 12, 5, 0x10180d).setOrigin(0).setDepth(140);
     this.plate = this.add.image(40, 70, 'plate').setDepth(-300);
 
     // Alcôve fermée par une palissade : la jarre de miel.
-    const pal = C.bronze;
-    this.wall(556, 440, 8, 100, pal);
-    this.wall(656, 440, 8, 100, pal);
-    this.wall(556, 436, 34, 8, pal);
-    this.wall(630, 436, 34, 8, pal);
-    this.gate = this.wall(590, 436, 40, 8, 0x5a4a32);
-    this.jar = this.add.rectangle(610, 500, 10, 12, C.ambre).setStrokeStyle(1, CONTOUR).setDepth(506);
+    this.wall(556, 440, 8, 100, 'palb');
+    this.wall(656, 440, 8, 100, 'palb');
+    this.wall(556, 436, 34, 8, 'palb');
+    this.wall(630, 436, 34, 8, 'palb');
+    this.gate = this.wall(590, 436, 40, 8, 'porte');
+    this.jar = this.add.image(610, 507, 'jarre').setOrigin(0.5, 1).setDepth(506);
     this.walls.add(this.jar);
   }
 
   private buildBibracte(): void {
-    const pal = 0x6b5538;
     // Palissade avec entrée à l'ouest.
-    this.wall(760, 60, 420, 8, pal);
-    this.wall(760, 472, 420, 8, pal);
-    this.wall(1172, 60, 8, 420, pal);
-    this.wall(760, 60, 8, 196, pal);
-    this.wall(760, 316, 8, 164, pal);
+    this.wall(760, 60, 420, 8, 'pal');
+    this.wall(760, 472, 420, 8, 'pal');
+    this.wall(1172, 60, 8, 420, 'pal');
+    this.wall(760, 60, 8, 196, 'pal');
+    this.wall(760, 316, 8, 164, 'pal');
     this.add.image(740, 250, 'menhir').setOrigin(0.5, 1).setDepth(250);
     this.add.image(740, 330, 'menhir').setOrigin(0.5, 1).setDepth(330);
 
@@ -239,7 +268,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
       this.walls.add(this.add.rectangle(x - 19, y - 20, 38, 18, 0, 0).setOrigin(0));
     });
     // Enclume de Gobannos.
-    this.wall(1030, 336, 14, 8, 0x4a4a50);
+    this.wall(1030, 336, 14, 8, 'fer');
 
     this.addNpc('diviciacos', 'npc_druide', 920, 220);
     this.addNpc('gobannos', 'npc_forgeron', 1060, 330);
@@ -264,6 +293,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
 
   update(_t: number, deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, 0.05);
+    this.animateAmbiance(dt);
     if (this.registry.get('frozen')) {
       this.hero.setVelocity(0, 0);
       this.dog.setVelocity(0, 0);
@@ -284,6 +314,27 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     this.checkPlate();
     this.checkKo(dt);
     this.registry.set('smelling', this.dog.smelling);
+  }
+
+  /** Ombres sous les personnages, mares qui scintillent, brume en parallaxe. */
+  private animateAmbiance(dt: number): void {
+    for (const s of this.shadows) {
+      const live = s.owner.active;
+      s.shadow.setVisible(live && s.owner.visible);
+      if (!live) continue;
+      s.shadow.setPosition(Math.round(s.owner.x), Math.round(s.owner.y) + s.dy).setDepth(s.owner.depth - 0.5);
+    }
+    this.waterT += dt;
+    const f = Math.floor(this.waterT / 0.6) % 2;
+    this.water.forEach((w) => w.setFrame(f));
+    const cam = this.cameras.main;
+    this.mist.tilePositionX = Math.round(cam.scrollX * 0.5 + this.waterT * 6);
+    this.mist.tilePositionY = Math.round(cam.scrollY * 0.5);
+  }
+
+  /** Secousse d'écran brève, seulement si le joueur ne l'a pas coupée. */
+  shake(intensity = 0.004, ms = 90): void {
+    if (Settings.secousses) this.cameras.main.shake(ms, intensity);
   }
 
   /** Bascule Tab : contrôle direct du compagnon (ou retour au héros). */
@@ -329,7 +380,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
       controls.consume('attack');
       if (!GameState.has('cache_miel')) {
         bus.emit(EV.DIALOGUE, 'cache_miel');
-        this.jar.setFillStyle(0x5a4a32);
+        this.jar.setTint(0x6a5a46);
       }
     }
   }
@@ -437,6 +488,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
         const dmg = Math.max(1, Math.round(damage));
         b.hurt(dmg, by.feet);
         this.damageText(b.x, b.y - 20, dmg, special ? 0xd98a2b : 0xedeae4);
+        if (special) this.shake(0.004, 100);
       }
     }
   }

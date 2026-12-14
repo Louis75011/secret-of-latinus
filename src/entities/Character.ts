@@ -149,6 +149,19 @@ export abstract class Character extends Phaser.Physics.Arcade.Sprite {
     this.setAlpha(1);
   }
 
+  /** Marche : anime la feuille « <texture>_walk » quand le corps bouge, image de repos sinon. */
+  protected animate(): void {
+    const key = `${this.texture.key}_walk`;
+    if (!this.scene.anims.exists(key)) return;
+    const v = this.arcadeBody.velocity;
+    if (!this.ko && Math.hypot(v.x, v.y) > 12) {
+      if (this.anims.currentAnim?.key !== key || !this.anims.isPlaying) this.play(key, true);
+    } else {
+      this.anims.stop();
+      this.setFrame(0);
+    }
+  }
+
   tickCommon(dt: number): void {
     this.tickStamina(dt);
     if (this.invuln > 0) {
@@ -158,5 +171,6 @@ export abstract class Character extends Phaser.Physics.Arcade.Sprite {
     }
     if (this.knock > 0) this.knock -= dt;
     this.setDepth(this.y);
+    this.animate();
   }
 }

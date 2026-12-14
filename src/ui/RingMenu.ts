@@ -8,13 +8,14 @@
  */
 import Phaser from 'phaser';
 import { CONTOUR, GAME_H, GAME_W, PALETTES } from '../config';
+import { iconFor, panel } from '../art/ui';
 import { controls } from '../input/Controls';
 import { txt, type PixelText } from './Text';
 import { FORMULAS, INGREDIENTS, ITEMS, WEAPONS } from '../systems/data';
 import { bus, EV, GameState, type Behaviour } from '../systems/GameState';
 
 export interface RingEntry {
-  glyph: string;
+  icon: string;
   label: string;
   detail: string;
   color: number;
@@ -47,6 +48,7 @@ export class RingMenu {
   private root: Phaser.GameObjects.Container;
   private dim: Phaser.GameObjects.Rectangle;
   private circle: Phaser.GameObjects.Graphics;
+  private halo: Phaser.GameObjects.Image;
   private icons: Phaser.GameObjects.Container[] = [];
   private title: PixelText;
   private info: PixelText;
@@ -60,10 +62,12 @@ export class RingMenu {
     this.circle = s.add.graphics();
     this.title = txt(s, 0, 0, '', { color: '#d98a2b', origin: 0.5, outline: true });
     this.tabs = txt(s, GAME_W / 2, 8, '', { color: '#9ea8ad', origin: [0.5, 0] });
-    const panel = s.add.rectangle(6, GAME_H - 40, GAME_W - 12, 34, CONTOUR, 0.92).setOrigin(0).setStrokeStyle(1, PALETTES.celte.bronze);
-    this.info = txt(s, 14, GAME_H - 35, '');
-    this.detail = txt(s, 14, GAME_H - 22, '', { color: '#9ea8ad', wrap: GAME_W - 30 });
-    this.root.add([this.dim, this.circle, this.tabs, this.title, panel, this.info, this.detail]);
+    this.halo = s.add.image(0, 0, 'halo').setAlpha(0.9);
+    s.tweens.add({ targets: this.halo, angle: 360, duration: 6000, repeat: -1 });
+    const box = panel(s, 6, GAME_H - 44, GAME_W - 12, 38, 0.94);
+    this.info = txt(s, 16, GAME_H - 37, '');
+    this.detail = txt(s, 16, GAME_H - 25, '', { color: '#9ea8ad', wrap: GAME_W - 34 });
+    this.root.add([this.dim, this.circle, this.halo, this.tabs, this.title, ...box, this.info, this.detail]);
   }
 
   open(anchorX: number, anchorY: number): void {
@@ -91,7 +95,7 @@ export class RingMenu {
     const weapons: RingEntry[] = GameState.weapons.map((id) => {
       const w = WEAPONS[id];
       return {
-        glyph: w.name.charAt(0),
+        icon: iconFor(id),
         label: w.name,
         detail: `Dégâts ${w.damage} - jauge ${w.recovery.toFixed(1)} s - charge niv. ${w.maxChargeLevel}`,
         color: PALETTES.celte.bronze,
@@ -113,7 +117,7 @@ export class RingMenu {
       const qa = GameState.ingredients[a] ?? 0;
       const qb = GameState.ingredients[b] ?? 0;
       return {
-        glyph: f.name.slice(0, 2),
+        icon: iconFor(id),
         label: `${f.name}  niv. ${lvl} (${xp}/100 xp)`,
         detail: `${INGREDIENTS[a].name} x${qa} + ${INGREDIENTS[b].name} x${qb}. ${f.description}`,
         color: f.element === 'feu' ? PALETTES.celte.ambre : f.element === 'vie' ? 0x9fbf6a : PALETTES.celte.tourbe,
@@ -127,7 +131,7 @@ export class RingMenu {
       .map((id) => {
         const it = ITEMS[id];
         return {
-          glyph: it.name.slice(0, 2),
+          icon: iconFor(id),
           label: `${it.name} x${GameState.items[id]}`,
           detail: it.description,
           color: it.key ? PALETTES.grece.bronzeDore : PALETTES.celte.ambre,
@@ -136,13 +140,13 @@ export class RingMenu {
         };
       });
 
-    const modes: { id: Behaviour; label: string; detail: string; glyph: string }[] = [
-      { id: 'agressif', label: 'Agressif', glyph: 'Ag', detail: 'Argos attaque les bêtes proches du meneur.' },
-      { id: 'defensif', label: 'Défensif', glyph: 'Dé', detail: 'Argos reste au pied et ne mord que ce qui approche.' },
-      { id: 'pistage', label: 'Pistage', glyph: 'Pi', detail: 'Argos flaire plus loin et ignore les combats.' }
+    const modes: { id: Behaviour; label: string; detail: string }[] = [
+      { id: 'agressif', label: 'Agressif', detail: 'Argos attaque les bêtes proches du meneur.' },
+      { id: 'defensif', label: 'Défensif', detail: 'Argos reste au pied et ne mord que ce qui approche.' },
+      { id: 'pistage', label: 'Pistage', detail: 'Argos flaire plus loin et ignore les combats.' }
     ];
     const behaviours: RingEntry[] = modes.map((m) => ({
-      glyph: m.glyph,
+      icon: iconFor(m.id),
       label: m.label,
       detail: m.detail,
       color: PALETTES.rome.mercure,
@@ -173,10 +177,10 @@ export class RingMenu {
     this.icons.forEach((c) => c.destroy());
     this.icons = ring.entries.map((e) => {
       const c = this.scene.add.container(0, 0);
-      const box = this.scene.add.rectangle(0, 0, ICON, ICON, CONTOUR).setStrokeStyle(1, e.selected ? 0xedeae4 : PALETTES.celte.bronze);
-      const fill = this.scene.add.rectangle(0, 0, ICON - 4, ICON - 4, e.color, e.enabled ? 1 : 0.3);
-      const t = txt(this.scene, 0, 1, e.glyph, { color: e.enabled ? '#1a1412' : '#4a4a4a', origin: 0.5 });
-      c.add([box, fill, t]);
+      const back = this.scene.add.image(0, 0, 'socle');
+      const pic = this.scene.add.image(0, 0, e.icon).setAlpha(e.enabled ? 1 : 0.3);
+      const mark = this.scene.add.rectangle(0, ICON / 2 + 3, 6, 2, 0xedeae4).setVisible(!!e.selected);
+      c.add([back, pic, mark]);
       this.root.add(c);
       return c;
     });
@@ -195,12 +199,13 @@ export class RingMenu {
     const { x, y } = this.anchor;
     this.circle.clear();
     this.circle.lineStyle(1, PALETTES.celte.bronze, 0.8).strokeCircle(x, y, RADIUS);
-    this.circle.lineStyle(1, PALETTES.grece.bronzeDore, 0.9).strokeRect(x - ICON / 2 - 3, y - RADIUS - ICON / 2 - 3, ICON + 6, ICON + 6);
-    this.icons.forEach((c, i) => {
+        this.icons.forEach((c, i) => {
       const a = -Math.PI / 2 + (i / n) * Math.PI * 2 + this.shownAngle;
       c.setPosition(Math.round(x + Math.cos(a) * RADIUS), Math.round(y + Math.sin(a) * RADIUS));
-      c.setScale(i === this.sel ? 1.15 : 1);
+      c.setScale(1).setDepth(i === this.sel ? 2 : 1);
+      if (i === this.sel) this.halo.setPosition(c.x, c.y);
     });
+    this.halo.setVisible(this.icons.length > 0);
     this.title.setPosition(x, y - RADIUS - 24).setText(ring.title.toUpperCase());
     const e = ring.entries[this.sel];
     if (e) {
