@@ -3,6 +3,8 @@ import { GAME_W, GAME_H, VERSION } from './config';
 import { BootScene } from './scenes/BootScene';
 import { WorldScene } from './scenes/WorldScene';
 import { UIScene } from './scenes/UIScene';
+import { TitleScene, COMMANDES } from './scenes/TitleScene';
+import { Salle } from './systems/Salle';
 import { controls } from './input/Controls';
 import { GameState } from './systems/GameState';
 import { Settings } from './systems/Settings';
@@ -38,7 +40,7 @@ function demarrer(): void {
     antialias: false,
     physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 0 }, debug: false } },
     scale: { mode: Phaser.Scale.NONE, zoom: calculerZoom() },
-    scene: [BootScene, WorldScene, UIScene]
+    scene: [BootScene, TitleScene, WorldScene, UIScene]
   });
 
   const ajuster = () => game.scale.setZoom(calculerZoom());
@@ -57,8 +59,49 @@ function demarrer(): void {
     }
   });
 
+  // Menu commun de la salle de jeux (pause, volumes, difficulté, commandes, retour au titre).
+  const enJeu = () => game.scene.isActive('UIScene') && game.scene.isActive('WorldScene') || game.scene.isPaused('WorldScene');
+  const ui = () => (game.scene.isActive('UIScene') ? (game.scene.getScene('UIScene') as UIScene) : null);
+  const monde = () => game.scene.getScene('WorldScene') as WorldScene;
+  Salle.init({
+    id: 'secret-of-latinus',
+    music: true,
+    sfx: true,
+    onVolume: (v: { music: number; sfx: number }) => window.dispatchEvent(new CustomEvent('latinus-volume', { detail: v })),
+    difficulty: true,
+    onDifficulty: () => undefined,
+    toggles: [{ label: "Secousses d'écran", get: () => Settings.secousses, set: (v: boolean) => Settings.set('secousses', v) }],
+    controls: COMMANDES.map(([a, k, p]) => [a, k, p || '-']),
+    onPause: () => ui()?.pauseSalle(),
+    onResume: () => ui()?.reprendreSalle(),
+    onTitle: () => {
+      if (game.scene.isActive('WorldScene') || game.scene.isPaused('WorldScene')) monde().sauver(false);
+      game.scene.stop('UIScene');
+      game.scene.stop('WorldScene');
+      game.scene.start('TitleScene');
+    },
+    canTitle: () => enJeu(),
+    onLeave: () => {
+      if (enJeu()) monde().sauver(false);
+    },
+    leaveWarning: 'La partie est sauvegardée automatiquement aux grandes étapes ; ce qui suit la dernière étape sera perdu.',
+    canOpenByKey: () => !!ui()?.peutPause(),
+    canOpenByPad: () => !!ui()?.peutPause(),
+    saveKeys: ['latinus_*'],
+    records: () => [
+      ['Sangliers vaincus', String(Salle.stat('sangliers'))],
+      ['Formules lancées', String(Salle.stat('formules'))]
+    ],
+    guide: () => [
+      { title: 'Se déplacer et frapper', text: 'ZQSD ou les flèches pour marcher (stick gauche à la manette). Espace frappe ; maintenu, il charge le coup.' },
+      { title: 'Argos, votre chien', text: 'Tab (Select) vous fait diriger Argos. Il flaire les gisements, se glisse sous les haies et mord les bêtes.' },
+      { title: "L'anneau", text: "Entrée (Y) ouvre le menu en anneau : armes, formules d'alchimie, objets et comportement d'Argos." },
+      { title: 'Pause et réglages', text: 'Échap (Start) : pause, volumes, difficulté, commandes, retour au titre.' }
+    ]
+  });
+
   // Accès de contrôle (tests automatiques, console).
-  Object.assign(window, { __game: game, __gs: GameState, __zoom: calculerZoom });
+  Object.assign(window, { __game: game, __gs: GameState, __zoom: calculerZoom, __salle: Salle });
 }
 
 demarrer();

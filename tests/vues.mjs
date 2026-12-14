@@ -5,7 +5,7 @@
  * Navigateur invisible et muet, 960x540 (zoom 2), rien ne reste ouvert.
  */
 import fs from 'fs';
-import { serveur, navigateur } from './lib.mjs';
+import { serveur, navigateur, nouvellePartie } from './lib.mjs';
 
 const out = process.argv[2] || 'tmp-captures/vues';
 const pre = process.argv[3] || '';
@@ -22,7 +22,8 @@ await page.evaluate(() => localStorage.setItem('latinus_options', JSON.stringify
 await page.reload();
 await page.waitForTimeout(2500);
 const shot = (n) => page.screenshot({ path: `${out}/${pre}${n}.png` });
-const ui = () => page.evaluate(() => window.__game.scene.getScene('UIScene'));
+await shot('0_titre');
+await nouvellePartie(page);
 
 await shot('1_atelier');
 // Passe les dialogues d'ouverture.

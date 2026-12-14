@@ -15,6 +15,8 @@ import { DIALOGUES, FORMULAS, INGREDIENTS, ITEMS } from '../systems/data';
 import { PALETTES, GAME_H, GAME_W } from '../config';
 import { buildGround, WORLD_H, WORLD_W } from '../art/tiles';
 import { Settings } from '../systems/Settings';
+import { Salle } from '../systems/Salle';
+import { JALONS, Save, type Sauvegarde } from '../systems/Save';
 import { txt, type PixelText } from '../ui/Text';
 
 const C = PALETTES.celte;
@@ -67,9 +69,17 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   private embers!: Phaser.Physics.Arcade.Group;
   private koTimer = 0;
   private nodeSeq = 0;
+  private continuer = false;
+  /** Tous les sangliers de la carte, dans l'ordre de création (la liste `boars` perd les vaincus). */
+  private betes: Boar[] = [];
+  private jalons = new Set<string>();
 
   constructor() {
     super('WorldScene');
+  }
+
+  init(data?: { continuer?: boolean }): void {
+    this.continuer = !!data?.continuer;
   }
 
   get active(): Character {
@@ -81,7 +91,11 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   }
 
   create(): void {
-    GameState.reset();
+    const sauvegarde = this.continuer ? Save.lire() : null;
+    if (sauvegarde) Save.appliquer(sauvegarde);
+    else GameState.reset();
+    this.nodeSeq = 0;
+    this.jalons = new Set(JALONS.filter((j) => GameState.has(j)));
     this.boars = [];
     this.nodes = [];
     this.npcs = [];
@@ -103,7 +117,8 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     this.dog = new Companion(this, START.x - 30, START.y + 8, this);
     this.hero.controlled = true;
 
-    this.boars.push(new Boar(this, 340, 270), new Boar(this, 430, 210));
+    this.betes = [new Boar(this, 340, 270), new Boar(this, 430, 210)];
+    this.boars.push(...this.betes);
     this.addShadow(this.hero, 1, 1);
     this.addShadow(this.dog, 1, 1);
     this.boars.forEach((b) => this.addShadow(b, 1, 1));
@@ -120,7 +135,9 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     const isBoar = (o: unknown) => o instanceof Boar;
     this.physics.add.overlap(chars, this.boars, (x, y) => {
       const [boar, c] = pair<Boar, Character>(x, y, isBoar);
-      if (!boar.dead && c.hurt(boar.contactDamage, boar.feet)) this.shake(0.006, 110);
+      // Difficulté (menu commun) : dégâts subis par Léo et Argos.
+      const subi = Math.max(1, Math.round(boar.contactDamage * Salle.subis()));
+      if (!boar.dead && c.hurt(subi, boar.feet)) this.shake(0.006, 110);
     });
     this.physics.add.collider(this.embers, this.walls, (x, y) => {
       const e = (this.embers.contains(x as Phaser.GameObjects.GameObject) ? x : y) as Phaser.GameObjects.GameObject;
@@ -145,13 +162,64 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     bus.off(EV.DIALOGUE_END, this.onDialogueEnd, this);
     bus.on(EV.DIALOGUE_END, this.onDialogueEnd, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => bus.off(EV.DIALOGUE_END, this.onDialogueEnd, this));
-    this.time.delayedCall(120, () => bus.emit(EV.DIALOGUE, 'scene0_atelier'));
+    if (sauvegarde) this.restaurer(sauvegarde);
+    else this.time.delayedCall(120, () => bus.emit(EV.DIALOGUE, 'scene0_atelier'));
 
     (window as unknown as { __world: WorldScene }).__world = this;
   }
 
   private onDialogueEnd(id: string): void {
     if (id === 'scene0_atelier') this.time.delayedCall(250, () => bus.emit(EV.DIALOGUE, 'scene1_reveil'));
+    this.verifierJalons();
+  }
+
+  // ---------------------------------------------------------------- Sauvegarde
+
+  /** Sauvegarde automatique dès qu'un jalon (drapeau) vient d'être atteint. */
+  private verifierJalons(): void {
+    const neuf = JALONS.filter((j) => GameState.has(j) && !this.jalons.has(j));
+    if (!neuf.length) return;
+    neuf.forEach((j) => this.jalons.add(j));
+    this.sauver(true);
+  }
+
+  /** Écrit la partie (jalon, retour au titre, sortie vers la salle de jeux). */
+  sauver(annoncer = false): boolean {
+    if (!this.hero?.active) return false;
+    const corps = (c: Character) => ({ x: Math.round(c.x), y: Math.round(c.y), hp: Math.max(1, c.hp) });
+    const ok = Save.ecrire({
+      hero: corps(this.hero),
+      dog: corps(this.dog),
+      fouilles: this.nodes.filter((n) => n.dug).map((n) => n.id),
+      betesMortes: this.betes.map((b, i) => (b.dead || !b.active ? i : -1)).filter((i) => i >= 0),
+      lieu: this.hero.x > 740 ? 'Bibracte-des-Brumes' : 'Marais des Carnutes'
+    });
+    if (ok && annoncer) bus.emit(EV.NOTIFY, 'Partie sauvegardée.');
+    return ok;
+  }
+
+  /** Replace Léo, Argos, les bêtes vaincues, les gisements fouillés et les mécanismes déjà actionnés. */
+  private restaurer(s: Sauvegarde): void {
+    this.hero.setPosition(s.hero.x, s.hero.y);
+    this.dog.setPosition(s.dog.x, s.dog.y);
+    this.hero.hp = Math.min(this.hero.maxHp, s.hero.hp);
+    this.dog.hp = Math.min(this.dog.maxHp, s.dog.hp);
+    this.cameras.main.centerOn(this.hero.x, this.hero.y);
+    s.betesMortes.forEach((i) => this.betes[i]?.discard());
+    this.boars = this.boars.filter((b) => !b.dead);
+    s.fouilles.forEach((id) => {
+      const n = this.nodes.find((m) => m.id === id);
+      if (n) {
+        n.dug = true;
+        n.sprite.setTint(0x2e2219).setAlpha(1);
+      }
+    });
+    if (GameState.has('dalle') && this.gate) {
+      this.plate.setTint(0xd98a2b);
+      this.walls.remove(this.gate, true, true);
+      this.gate = null;
+    }
+    if (GameState.has('cache_miel')) this.jar.setTint(0x6a5a46);
   }
 
   // ---------------------------------------------------------------- Décor
@@ -507,6 +575,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
       bus.emit(EV.NOTIFY, 'Ingrédients manquants.');
       return false;
     }
+    Salle.add('formules');
     const power = GameState.formulaPower(id);
     const caster = this.hero.ko ? this.dog : this.hero;
     const from = caster.feet;

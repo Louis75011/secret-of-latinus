@@ -4,7 +4,7 @@
  * Usage : node tests/avant_apres.mjs <dossier-sortie>
  */
 import fs from 'fs';
-import { serveur, navigateur } from './lib.mjs';
+import { serveur, navigateur, nouvellePartie } from './lib.mjs';
 
 const out = process.argv[2] || '/tmp/nettete';
 fs.mkdirSync(out, { recursive: true });
@@ -17,7 +17,8 @@ for (const dpr of [1, 1.25, 1.5, 2]) {
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     await page.goto(srv.url);
-    await page.waitForTimeout(4500);
+    await nouvellePartie(page);
+    await page.waitForTimeout(2500);
     await page.screenshot({ path: `${out}/dialogue_dpr${dpr}_${w}.png` });
     console.log(`dpr ${dpr} ${w}x${h}`, errs.length ? errs : 'ok');
     await ctx.close();

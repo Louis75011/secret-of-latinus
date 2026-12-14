@@ -7,7 +7,7 @@
  * Usage : node tests/nettete.mjs [dossier-captures]
  */
 import fs from 'fs';
-import { serveur, navigateur } from './lib.mjs';
+import { serveur, navigateur, nouvellePartie } from './lib.mjs';
 
 const out = process.argv[2];
 if (out) fs.mkdirSync(out, { recursive: true });
@@ -48,7 +48,8 @@ for (const dpr of [1, 1.25, 1.5, 2]) {
     page.on('pageerror', (e) => errs.push(e.message));
     page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
     await page.goto(srv.url);
-    await page.waitForTimeout(2500);
+    await nouvellePartie(page);
+    await page.waitForTimeout(1500);
     const r = await page.evaluate(() => {
       const c = document.querySelector('canvas');
       const b = c.getBoundingClientRect();

@@ -39,3 +39,10 @@ export async function navigateur() {
     args: ['--mute-audio']
   });
 }
+
+/** Depuis l écran-titre : « Nouvelle partie » (première entrée), puis laisse démarrer la scène d ouverture. */
+export async function nouvellePartie(page) {
+  await page.waitForTimeout(1500);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(1800);
+}

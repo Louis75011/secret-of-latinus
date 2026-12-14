@@ -47,7 +47,6 @@ export class BootScene extends Phaser.Scene {
     buildMist(this);
     buildFirefly(this);
 
-    this.scene.start('WorldScene');
-    this.scene.launch('UIScene');
+    this.scene.start('TitleScene');
   }
 }

@@ -3,6 +3,7 @@
  * IA volontairement simple ; l'IA complète arrive à l'étape 3.
  */
 import Phaser from 'phaser';
+import { Salle } from '../systems/Salle';
 import type { Character, Point } from './Character';
 
 type BoarState = 'wander' | 'charge' | 'stun';
@@ -98,7 +99,8 @@ export class Boar extends Phaser.Physics.Arcade.Sprite {
   /** Rend true si le coup tue la bête. */
   hurt(amount: number, from: Point): boolean {
     if (this.dead) return false;
-    this.hp -= amount;
+    // Difficulté (menu commun) : les bêtes encaissent plus ou moins.
+    this.hp -= amount / Salle.vieBetes();
     this.barBg.setVisible(true);
     this.bar.setVisible(true);
     const me = this.feet;
@@ -118,7 +120,17 @@ export class Boar extends Phaser.Physics.Arcade.Sprite {
     return false;
   }
 
+  /** Retrait sans animation (bête déjà vaincue dans une partie rechargée). */
+  discard(): void {
+    this.dead = true;
+    (this.body as Phaser.Physics.Arcade.Body).enable = false;
+    this.barBg.destroy();
+    this.bar.destroy();
+    this.destroy();
+  }
+
   private die(): void {
+    Salle.add('sangliers');
     this.dead = true;
     this.setVelocity(0, 0);
     (this.body as Phaser.Physics.Arcade.Body).enable = false;
