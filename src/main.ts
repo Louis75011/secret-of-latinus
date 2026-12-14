@@ -10,7 +10,14 @@ import { controls } from './input/Controls';
 import { GameState } from './systems/GameState';
 import { Settings } from './systems/Settings';
 
-const versionEl = document.getElementById('version');
+declare global {
+  interface Window {
+    /** tactile.js (commun à la salle de jeux) : croix et boutons à l'écran. */
+    Tactile?: { init(options: unknown): void; readonly on: boolean };
+  }
+}
+
+const versionEl =document.getElementById('version');
 if (versionEl) versionEl.textContent = `v${VERSION}`;
 
 /**
@@ -22,10 +29,16 @@ if (versionEl) versionEl.textContent = `v${VERSION}`;
  */
 export function calculerZoom(): number {
   const dpr = window.devicePixelRatio || 1;
-  if (Settings.affichage === 'plein') {
-    return Math.min(window.innerWidth / GAME_W, window.innerHeight / GAME_H);
+  // Place laissée au jeu : la fenêtre, moins la bande de commandes tactiles quand elle est affichée en portrait.
+  const cadre = document.getElementById('jeu');
+  const largeur = cadre?.clientWidth || window.innerWidth;
+  const hauteur = cadre?.clientHeight || window.innerHeight;
+  // Au toucher (téléphone, tablette), l'écran est petit : on agrandit au maximum, même sans zoom entier.
+  const tactile = !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if (Settings.affichage === 'plein' || tactile) {
+    return Math.min(largeur / GAME_W, hauteur / GAME_H);
   }
-  const z = Math.max(1, Math.floor(Math.min((window.innerWidth * dpr) / GAME_W, (window.innerHeight * dpr) / GAME_H) + 1e-6));
+  const z = Math.max(1, Math.floor(Math.min((largeur * dpr) / GAME_W, (hauteur * dpr) / GAME_H) + 1e-6));
   return z / dpr;
 }
 
@@ -51,6 +64,23 @@ function demarrer(): void {
 
   controls.attach();
   game.events.on(Phaser.Core.Events.PRE_STEP, () => controls.update());
+
+  // Écrans tactiles : croix glissante à gauche, boutons à droite (tactile.js commun à la salle de jeux),
+  // transformés en touches du clavier, donc lus par `controls` comme le reste. Menu Pause : bouton du socle.
+  window.Tactile?.init({
+    keys: { l: 'KeyA', r: 'KeyD', u: 'KeyW', d: 'KeyS' },
+    cols: 3,
+    buttons: [
+      { id: 'f', label: 'RETOUR', code: 'Backspace', at: '1/1' },
+      { id: 'c', label: 'ARGOS', code: 'Tab', at: '1/2' },
+      { id: 'e', label: 'ACTION', code: 'KeyE', at: '1/3' },
+      { id: 'b', label: 'ANNEAU', code: 'Enter', at: '2/2' },
+      { id: 'a', label: 'COUP', code: 'Space', at: '2/3' }
+    ],
+    active: () => true
+  });
+  // Un toucher sur l'image vaut « action / valider » (tourner une page de dialogue, parler, flairer).
+  controls.attachToucher(document.getElementById('jeu'));
 
   // Plein écran : touche F.
   window.addEventListener('keydown', (e) => {
@@ -118,6 +148,7 @@ function demarrer(): void {
       { title: 'Se déplacer et frapper', text: 'ZQSD ou les flèches pour marcher (stick gauche à la manette). Espace frappe ; maintenu, il charge le coup.' },
       { title: 'Argos, votre chien', text: 'Tab (Select) vous fait diriger Argos. Il flaire les gisements, se glisse sous les haies et mord les bêtes.' },
       { title: "L'anneau", text: "Entrée (Y) ouvre le menu en anneau : armes, formules d'alchimie, objets et comportement d'Argos." },
+      { title: 'Au toucher', text: 'Croix à gauche, boutons à droite : COUP, ACTION, ANNEAU, ARGOS (bascule) et RETOUR. Toucher l\'image vaut ACTION. En paysage et en plein écran (coin haut droit), l\'image est plus grande.' },
       { title: 'Pause et réglages', text: 'Échap (Start) : pause, volumes, difficulté, commandes, retour au titre.' }
     ]
   });

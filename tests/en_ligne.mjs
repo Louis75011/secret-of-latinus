@@ -30,7 +30,7 @@ const man = await page.evaluate(async () => {
 });
 verdict(/^200 application\/manifest\+json/.test(man), 'manifeste : ' + man);
 const version = await page.evaluate(() => document.getElementById('version').textContent);
-verdict(version === 'v1.0.0', 'version affichée : ' + version);
+verdict(version === 'v1.1.0', 'version affichée : ' + version);
 await page.waitForTimeout(3000);
 await nouvellePartie(page);
 await page.waitForTimeout(2500);

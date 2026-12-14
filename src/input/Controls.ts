@@ -67,6 +67,13 @@ class Controls {
     window.addEventListener('blur', () => this.keys.clear());
   }
 
+  /** Un toucher (doigt) sur le canevas compte comme « E » : action et validation. La souris garde ses menus. */
+  attachToucher(cible: HTMLElement | null): void {
+    cible?.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' && e.target instanceof HTMLCanvasElement) this.tapped.add('KeyE');
+    });
+  }
+
   private pad(): Gamepad | null {
     const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
     return pads.find((p): p is Gamepad => !!p && p.connected) ?? null;

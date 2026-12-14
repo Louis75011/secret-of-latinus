@@ -174,7 +174,9 @@ export class TitleScene extends Phaser.Scene {
   private placerRangees(y0: number, pas: number, x: number): void {
     this.rowTexts = this.rows.map((r, i) => {
       const t = txt(this, x, y0 + i * pas, r.label(), { depth: 22 });
-      t.setInteractive({ useHandCursor: true });
+      // Zone de toucher plus large que le texte (doigt) : toute la rangée.
+      t.setInteractive(new Phaser.Geom.Rectangle(-6, -(pas - 8) / 2, 200, pas), Phaser.Geom.Rectangle.Contains);
+      t.input!.cursor = 'pointer';
       t.on('pointerover', () => {
         if (r.enabled && !r.enabled()) return;
         if (this.idx !== i) this.idx = i;

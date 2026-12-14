@@ -24,7 +24,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Secret of Latinus" />
   <style>
-    html, body { margin: 0; height: 100%; background: #1a1412; overflow: hidden; }
+    html, body { margin: 0; height: 100%; background: #1a1412; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    #jeu canvas { touch-action: none; }
+    @media (pointer: coarse) { #plein-ecran { display: none; } }
+    body.tact-on #version { display: none; }
+    /* Téléphone en paysage : croix et boutons plus petits pour ne pas couvrir les jauges de Léo et d'Argos */
+    @media (orientation: landscape) { html:root { --pad: min(118px, 31vh); --btn: min(54px, 15vh); } }
     #jeu { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
     #jeu canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
     #version { position: fixed; right: 6px; bottom: 4px; color: #7a6a4f; font: 10px monospace; opacity: .7; pointer-events: none; }
@@ -39,6 +44,7 @@
   <button id="plein-ecran" type="button" aria-label="Plein écran (touche F)">Plein écran (F)</button>
   <div id="version"></div>
   <script src="socle.js"></script>
+  <script src="tactile.js"></script>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

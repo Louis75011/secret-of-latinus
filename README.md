@@ -6,7 +6,7 @@ Action-RPG 16-bit en vue de dessus, **simili de Secret of Evermore** (Super Nint
 
 Jeu **solo** : on dirige Léo, et Argos, le chien, est le compagnon piloté par l'ordinateur ; la touche Tab donne la main à Argos (trou de haie, dalle de pression, morsure, pistage). Il n'y a pas de mode deux joueurs.
 
-Version 1.0.0. Clavier ou manette (Steam Deck compris), plein écran avec F, installable comme application (PWA). Fait avec Vite, TypeScript et Phaser 3.90, en 480 x 270 pixels natifs avec zoom entier (rendu net, sans flou). Tout le graphisme et tout le son sont produits par du code : aucun fichier image ou audio n'est nécessaire pour jouer.
+Version 1.1.0. Clavier, manette (Steam Deck compris) ou écran tactile (croix et boutons, comme les autres jeux de la salle), plein écran avec F, installable comme application (PWA). Fait avec Vite, TypeScript et Phaser 3.90, en 480 x 270 pixels natifs avec zoom entier (rendu net, sans flou). Tout le graphisme et tout le son sont produits par du code : aucun fichier image ou audio n'est nécessaire pour jouer.
 
 ## Principe
 
@@ -32,6 +32,8 @@ Version 1.0.0. Clavier ou manette (Steam Deck compris), plein écran avec F, ins
 | Pause (menu commun : volumes, difficulté, commandes) | Échap | Start |
 | Plein écran | F | - |
 
+Au toucher : croix glissante à gauche, boutons RETOUR, ARGOS (bascule), ACTION, ANNEAU et COUP à droite ; toucher l'image vaut ACTION ; le bouton de pause du socle est en haut à gauche, le plein écran en haut à droite. Tenir le téléphone en paysage donne une image bien plus grande.
+
 Le clavier est lu par position physique : ZQSD sur AZERTY correspond à WASD sur QWERTY. La manette retenue est la première réellement branchée.
 
 ## Lancement local
@@ -51,6 +53,7 @@ Tous les tests tournent dans un Chromium invisible et muet (Playwright, `--mute-
 npm run build
 node tests/nettete.mjs                 # zoom entier, texte à 3 couleurs, 8 combinaisons de taille et de densité
 node tests/parcours.mjs                # titre, options, clavier, manette simulée, souris, sauvegarde, pause, difficulté
+node tests/mobile.mjs                  # téléphone en portrait et en paysage : croix, boutons, titre au doigt, pause
 node tests/audio_regles.mjs            # règles de volume : geste initial, dialogue, pause, perte du focus
 node tools/verifier_audio.mjs          # rendu hors ligne de chaque thème (silence, NaN, pic, boucle) + WAV dans tmp-audio/
 node tests/vues.mjs tmp-captures/v     # captures d'écran de référence
