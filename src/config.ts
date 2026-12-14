@@ -2,7 +2,6 @@
 export const VERSION = '0.1.0';
 export const GAME_W = 480;
 export const GAME_H = 270;
-export const FONT = '"Press Start 2P", monospace';
 export const PORTAIL_URL = 'https://salle-de-jeux-louis.vercel.app';
 
 /** Palettes par univers (section 4.2 du GDD). */

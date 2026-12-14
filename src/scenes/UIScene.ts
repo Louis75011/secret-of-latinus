@@ -4,7 +4,8 @@
  * Toute fenêtre ouverte met WorldScene en pause.
  */
 import Phaser from 'phaser';
-import { CONTOUR, FONT, GAME_H, GAME_W, PALETTES, PORTAIL_URL } from '../config';
+import { CONTOUR, GAME_H, GAME_W, PALETTES, PORTAIL_URL } from '../config';
+import { txt, type PixelText } from '../ui/Text';
 import { controls } from '../input/Controls';
 import { DialogueSystem } from '../systems/DialogueSystem';
 import { bus, EV, GameState } from '../systems/GameState';
@@ -15,11 +16,11 @@ import type { WorldScene } from './WorldScene';
 
 interface Gauge {
   frame: Phaser.GameObjects.Rectangle;
-  name: Phaser.GameObjects.Text;
+  name: PixelText;
   hp: Phaser.GameObjects.Rectangle;
-  hpText: Phaser.GameObjects.Text;
+  hpText: PixelText;
   st: Phaser.GameObjects.Rectangle;
-  stText: Phaser.GameObjects.Text;
+  stText: PixelText;
   pips: Phaser.GameObjects.Rectangle[];
 }
 
@@ -30,12 +31,13 @@ export class UIScene extends Phaser.Scene {
   private ring!: RingMenu;
   private hud!: Phaser.GameObjects.Container;
   private gauges: Gauge[] = [];
-  private weaponText!: Phaser.GameObjects.Text;
+  private weaponText!: PixelText;
   private scentIcon!: Phaser.GameObjects.Container;
-  private notes: Phaser.GameObjects.Text[] = [];
+  private notes: Phaser.GameObjects.Container[] = [];
   private pause!: Phaser.GameObjects.Container;
-  private pauseTexts: Phaser.GameObjects.Text[] = [];
-  private pauseHelp!: Phaser.GameObjects.Text;
+  private pauseTexts: PixelText[] = [];
+  private pauseHelp!: PixelText;
+  private pauseCursor!: Phaser.GameObjects.Image;
   private pauseIdx = 0;
   private paused = false;
   private confirmQuit = false;
@@ -101,28 +103,25 @@ export class UIScene extends Phaser.Scene {
     const mk = (x: number, label: string): Gauge => {
       const y = GAME_H - 30;
       const frame = this.add.rectangle(x, y, 150, 26, CONTOUR, 0.85).setOrigin(0).setStrokeStyle(1, PALETTES.celte.bronze);
-      const name = this.add.text(x + 4, y + 4, label, { fontFamily: FONT, fontSize: '8px', color: '#d98a2b' });
-      const hpText = this.add.text(x + 52, y + 4, '', { fontFamily: FONT, fontSize: '8px', color: '#edeae4' });
+      const name = txt(this, x + 4, y + 4, label, { color: '#d98a2b' });
+      const hpText = txt(this, x + 52, y + 4, '');
       const hpBg = this.add.rectangle(x + 96, y + 5, 50, 6, 0x3a1a1a).setOrigin(0);
       const hp = this.add.rectangle(x + 96, y + 5, 50, 6, 0xa84a32).setOrigin(0);
       const stBg = this.add.rectangle(x + 4, y + 16, 104, 6, 0x262329).setOrigin(0);
       const st = this.add.rectangle(x + 4, y + 16, 104, 6, PALETTES.grece.bronzeDore).setOrigin(0);
-      const stText = this.add.text(x + 112, y + 15, '', { fontFamily: FONT, fontSize: '8px', color: '#e0a938' });
+      const stText = txt(this, x + 112, y + 15, '', { color: '#e0a938' });
       const pips = [0, 1, 2, 3].map((i) => this.add.rectangle(x + 4 + i * 10, y - 6, 8, 4, PALETTES.celte.ambre).setOrigin(0).setVisible(false));
       this.hud.add([frame, name, hpText, hpBg, hp, stBg, st, stText, ...pips]);
       return { frame, name, hp, hpText, st, stText, pips };
     };
     this.gauges = [mk(6, 'LÉO'), mk(160, 'ARGOS')];
 
-    this.weaponText = this.add
-      .text(GAME_W - 6, 6, '', { fontFamily: FONT, fontSize: '8px', color: '#edeae4', align: 'right' })
-      .setOrigin(1, 0)
-      .setStroke('#1a1412', 3);
+    this.weaponText = txt(this, GAME_W - 6, 6, '', { align: 'right', origin: [1, 0], outline: true });
 
     // Icône de flair (odorat d'Argos).
     const nose = this.add.circle(0, 0, 7, CONTOUR).setStrokeStyle(1, PALETTES.celte.ambre);
     const dot = this.add.circle(0, 0, 3, PALETTES.celte.ambre);
-    const lbl = this.add.text(11, -4, 'FLAIR', { fontFamily: FONT, fontSize: '8px', color: '#d98a2b' }).setStroke('#1a1412', 3);
+    const lbl = txt(this, 11, -4, 'FLAIR', { color: '#d98a2b', outline: true });
     this.scentIcon = this.add.container(GAME_W - 58, GAME_H - 18, [nose, dot, lbl]).setAlpha(0.25);
     this.tweens.add({ targets: dot, scale: 1.6, yoyo: true, repeat: -1, duration: 350 });
 
@@ -153,18 +152,11 @@ export class UIScene extends Phaser.Scene {
   // ---------------------------------------------------------------- Notifications
 
   notify(text: string): void {
-    const t = this.add
-      .text(GAME_W / 2, 34, text, {
-        fontFamily: FONT,
-        fontSize: '8px',
-        color: '#edeae4',
-        backgroundColor: '#1a1412cc',
-        padding: { x: 4, y: 3 },
-        wordWrap: { width: 300 },
-        align: 'center'
-      })
-      .setOrigin(0.5, 0)
-      .setDepth(7000);
+    const label = txt(this, 0, 3, text, { wrap: 296, align: 'center', origin: [0.5, 0] });
+    const w = Math.max(label.width, 8) + 8;
+    const h = label.height + 6;
+    const back = this.add.rectangle(0, 0, w, h, CONTOUR, 0.85).setOrigin(0.5, 0);
+    const t = this.add.container(GAME_W / 2, 34, [back, label]).setDepth(7000).setSize(w, h);
     this.notes.push(t);
     this.layoutNotes();
     this.tweens.add({
@@ -194,18 +186,14 @@ export class UIScene extends Phaser.Scene {
   private buildPause(): void {
     const bg = this.add.rectangle(0, 0, GAME_W, GAME_H, CONTOUR, 0.8).setOrigin(0);
     const box = this.add.rectangle(GAME_W / 2, GAME_H / 2, 220, 150, CONTOUR).setStrokeStyle(2, PALETTES.celte.bronze);
-    const title = this.add.text(GAME_W / 2, GAME_H / 2 - 62, 'PAUSE', { fontFamily: FONT, fontSize: '8px', color: '#d98a2b' }).setOrigin(0.5);
-    this.pauseTexts = PAUSE_OPTIONS.map((_, i) =>
-      this.add.text(GAME_W / 2 - 80, GAME_H / 2 - 40 + i * 14, '', { fontFamily: FONT, fontSize: '8px', color: '#edeae4' })
-    );
-    this.pauseHelp = this.add.text(GAME_W / 2 - 100, GAME_H / 2 + 18, '', {
-      fontFamily: FONT,
-      fontSize: '8px',
-      color: '#9ea8ad',
-      lineSpacing: 2,
-      wordWrap: { width: 200 }
-    });
-    this.pause = this.add.container(0, 0, [bg, box, title, ...this.pauseTexts, this.pauseHelp]).setDepth(8000).setVisible(false);
+    const title = txt(this, GAME_W / 2, GAME_H / 2 - 62, 'PAUSE', { color: '#d98a2b', origin: 0.5 });
+    this.pauseTexts = PAUSE_OPTIONS.map((_, i) => txt(this, GAME_W / 2 - 66, GAME_H / 2 - 40 + i * 14, ''));
+    this.pauseCursor = this.add.image(GAME_W / 2 - 80, 0, 'curseur').setOrigin(0, 0.5);
+    this.pauseHelp = txt(this, GAME_W / 2 - 100, GAME_H / 2 + 18, '', { color: '#9ea8ad', wrap: 200 });
+    this.pause = this.add
+      .container(0, 0, [bg, box, title, ...this.pauseTexts, this.pauseCursor, this.pauseHelp])
+      .setDepth(8000)
+      .setVisible(false);
   }
 
   private openPause(): void {
@@ -230,8 +218,9 @@ export class UIScene extends Phaser.Scene {
   private renderPause(): void {
     this.pauseTexts.forEach((t, i) => {
       const label = PAUSE_OPTIONS[i] === 'Salle de jeux' && this.confirmQuit ? 'Quitter ? Valider' : PAUSE_OPTIONS[i];
-      t.setText(`${i === this.pauseIdx ? '▶ ' : '  '}${label}`).setColor(i === this.pauseIdx ? '#d98a2b' : '#edeae4');
+      t.setText(label).setColor(i === this.pauseIdx ? '#d98a2b' : '#edeae4');
     });
+    this.pauseCursor.setY(this.pauseTexts[this.pauseIdx].y + 4);
   }
 
   private updatePause(): void {

@@ -7,8 +7,9 @@
  * Sous-anneaux : Armes, Alchimie, Objets/Soins, Comportement du compagnon.
  */
 import Phaser from 'phaser';
-import { CONTOUR, FONT, GAME_H, GAME_W, PALETTES } from '../config';
+import { CONTOUR, GAME_H, GAME_W, PALETTES } from '../config';
 import { controls } from '../input/Controls';
+import { txt, type PixelText } from './Text';
 import { FORMULAS, INGREDIENTS, ITEMS, WEAPONS } from '../systems/data';
 import { bus, EV, GameState, type Behaviour } from '../systems/GameState';
 
@@ -47,26 +48,21 @@ export class RingMenu {
   private dim: Phaser.GameObjects.Rectangle;
   private circle: Phaser.GameObjects.Graphics;
   private icons: Phaser.GameObjects.Container[] = [];
-  private title: Phaser.GameObjects.Text;
-  private info: Phaser.GameObjects.Text;
-  private detail: Phaser.GameObjects.Text;
-  private tabs: Phaser.GameObjects.Text;
+  private title: PixelText;
+  private info: PixelText;
+  private detail: PixelText;
+  private tabs: PixelText;
 
   constructor(private scene: Phaser.Scene, private actions: RingActions, private onClose: () => void) {
     const s = scene;
     this.root = s.add.container(0, 0).setDepth(6000).setVisible(false);
     this.dim = s.add.rectangle(0, 0, GAME_W, GAME_H, CONTOUR, 0.45).setOrigin(0);
     this.circle = s.add.graphics();
-    this.title = s.add.text(0, 0, '', { fontFamily: FONT, fontSize: '8px', color: '#d98a2b' }).setOrigin(0.5).setStroke('#1a1412', 3);
-    this.tabs = s.add.text(GAME_W / 2, 8, '', { fontFamily: FONT, fontSize: '8px', color: '#9ea8ad' }).setOrigin(0.5, 0);
+    this.title = txt(s, 0, 0, '', { color: '#d98a2b', origin: 0.5, outline: true });
+    this.tabs = txt(s, GAME_W / 2, 8, '', { color: '#9ea8ad', origin: [0.5, 0] });
     const panel = s.add.rectangle(6, GAME_H - 40, GAME_W - 12, 34, CONTOUR, 0.92).setOrigin(0).setStrokeStyle(1, PALETTES.celte.bronze);
-    this.info = s.add.text(14, GAME_H - 35, '', { fontFamily: FONT, fontSize: '8px', color: '#edeae4' });
-    this.detail = s.add.text(14, GAME_H - 22, '', {
-      fontFamily: FONT,
-      fontSize: '8px',
-      color: '#9ea8ad',
-      wordWrap: { width: GAME_W - 30 }
-    });
+    this.info = txt(s, 14, GAME_H - 35, '');
+    this.detail = txt(s, 14, GAME_H - 22, '', { color: '#9ea8ad', wrap: GAME_W - 30 });
     this.root.add([this.dim, this.circle, this.tabs, this.title, panel, this.info, this.detail]);
   }
 
@@ -179,9 +175,7 @@ export class RingMenu {
       const c = this.scene.add.container(0, 0);
       const box = this.scene.add.rectangle(0, 0, ICON, ICON, CONTOUR).setStrokeStyle(1, e.selected ? 0xedeae4 : PALETTES.celte.bronze);
       const fill = this.scene.add.rectangle(0, 0, ICON - 4, ICON - 4, e.color, e.enabled ? 1 : 0.3);
-      const t = this.scene.add
-        .text(0, 1, e.glyph, { fontFamily: FONT, fontSize: '8px', color: e.enabled ? '#1a1412' : '#4a4a4a' })
-        .setOrigin(0.5);
+      const t = txt(this.scene, 0, 1, e.glyph, { color: e.enabled ? '#1a1412' : '#4a4a4a', origin: 0.5 });
       c.add([box, fill, t]);
       this.root.add(c);
       return c;

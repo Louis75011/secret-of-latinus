@@ -4,14 +4,15 @@
  * Données : src/data/dialogues.json.
  */
 import Phaser from 'phaser';
-import { CONTOUR, FONT, GAME_H, GAME_W, PALETTES } from '../config';
+import { CONTOUR, GAME_H, GAME_W, PALETTES } from '../config';
 import { controls } from '../input/Controls';
+import { txt, wrap, type PixelText } from '../ui/Text';
 import { DIALOGUES, type DialogueEvent, type DialogueLine } from './data';
 import { bus, EV, GameState } from './GameState';
+import { Settings, VITESSES } from './Settings';
 
 const BOX_H = 84;
 const BOX_Y = GAME_H - BOX_H - 6;
-const CPS = 55; // caractères par seconde
 
 export class DialogueSystem {
   active = false;
@@ -26,11 +27,12 @@ export class DialogueSystem {
   private root: Phaser.GameObjects.Container;
   private portrait: Phaser.GameObjects.Container;
   private portraitFill: Phaser.GameObjects.Rectangle;
-  private portraitInitial: Phaser.GameObjects.Text;
-  private nameText: Phaser.GameObjects.Text;
-  private bodyText: Phaser.GameObjects.Text;
-  private choiceTexts: Phaser.GameObjects.Text[] = [];
-  private arrow: Phaser.GameObjects.Text;
+  private portraitInitial: PixelText;
+  private nameText: PixelText;
+  private bodyText: PixelText;
+  private choiceTexts: PixelText[] = [];
+  private choiceCursor: Phaser.GameObjects.Image;
+  private arrow: Phaser.GameObjects.Image;
   private mood: Phaser.GameObjects.Container | null = null;
 
   constructor(private scene: Phaser.Scene, private onOpen: () => void, private onClose: () => void) {
@@ -45,25 +47,16 @@ export class DialogueSystem {
     const frame = s.add.rectangle(0, 0, 64, 64, PALETTES.celte.bronze).setOrigin(0);
     const frame2 = s.add.rectangle(2, 2, 60, 60, PALETTES.grece.bronzeDore).setOrigin(0);
     this.portraitFill = s.add.rectangle(4, 4, 56, 56, 0x555555).setOrigin(0);
-    this.portraitInitial = s.add
-      .text(32, 34, '?', { fontFamily: FONT, fontSize: '24px', color: '#1a1412' })
-      .setOrigin(0.5);
+    this.portraitInitial = txt(s, 32, 34, '?', { color: '#1a1412', origin: 0.5 }).setScale(3);
     this.portrait.add([frame, frame2, this.portraitFill, this.portraitInitial]);
 
-    this.nameText = s.add.text(0, BOX_Y + 8, '', { fontFamily: FONT, fontSize: '8px', color: '#d98a2b' });
-    this.bodyText = s.add.text(0, BOX_Y + 22, '', {
-      fontFamily: FONT,
-      fontSize: '8px',
-      color: '#edeae4',
-      lineSpacing: 4,
-      wordWrap: { width: 380, useAdvancedWrap: true }
-    });
-    this.arrow = s.add.text(GAME_W - 20, BOX_Y + BOX_H - 14, '▼', { fontFamily: FONT, fontSize: '8px', color: '#c59b27' });
+    this.nameText = txt(s, 0, BOX_Y + 8, '', { color: '#d98a2b' });
+    this.bodyText = txt(s, 0, BOX_Y + 22, '', { spacing: 2 });
+    this.arrow = s.add.image(GAME_W - 24, BOX_Y + BOX_H - 14, 'fleche_bas').setOrigin(0);
     s.tweens.add({ targets: this.arrow, alpha: 0.2, yoyo: true, repeat: -1, duration: 400 });
-    for (let i = 0; i < 2; i++) {
-      this.choiceTexts.push(s.add.text(0, 0, '', { fontFamily: FONT, fontSize: '8px', color: '#edeae4' }));
-    }
-    this.root.add([box, inner, this.portrait, this.nameText, this.bodyText, this.arrow, ...this.choiceTexts]);
+    for (let i = 0; i < 2; i++) this.choiceTexts.push(txt(s, 0, 0, '', { color: '#9ea8ad' }));
+    this.choiceCursor = s.add.image(0, 0, 'curseur').setOrigin(0, 0.5).setVisible(false);
+    this.root.add([box, inner, this.portrait, this.nameText, this.bodyText, this.arrow, ...this.choiceTexts, this.choiceCursor]);
   }
 
   /** Lance un dialogue par son identifiant (mis en file si un autre est en cours). */
@@ -128,12 +121,13 @@ export class DialogueSystem {
     const x = hasPortrait ? 88 : 18;
     this.nameText.setPosition(x, BOX_Y + 8).setText(sp.name).setColor(sp.color);
     this.bodyText.setPosition(x, sp.name ? BOX_Y + 22 : BOX_Y + 12);
-    this.bodyText.setWordWrapWidth(GAME_W - x - 22);
-    this.full = line.text;
+    // Césure calculée une fois pour toutes : le texte progressif ne saute plus d'une ligne à l'autre.
+    this.full = wrap(line.text, GAME_W - x - 22);
     this.shown = 0;
     this.bodyText.setText('');
     this.choosing = false;
     this.choiceTexts.forEach((t) => t.setVisible(false));
+    this.choiceCursor.setVisible(false);
     this.arrow.setVisible(false);
     line.events?.forEach((e) => this.runEvent(e));
   }
@@ -167,7 +161,7 @@ export class DialogueSystem {
   update(dt: number): void {
     if (!this.active) return;
     if (this.shown < this.full.length) {
-      this.shown = Math.min(this.full.length, this.shown + CPS * dt);
+      this.shown = Math.min(this.full.length, this.shown + VITESSES[Settings.vitesseTexte].cps * dt);
       this.bodyText.setText(this.full.slice(0, Math.floor(this.shown)));
       if (controls.justDown('confirm')) {
         this.shown = this.full.length;
@@ -209,15 +203,16 @@ export class DialogueSystem {
 
   private renderChoices(): void {
     const opts = this.lines[this.index].choice!.options;
-    const x = this.bodyText.x + 8;
+    const x = this.bodyText.x + 18;
     const y0 = Math.min(this.bodyText.y + this.bodyText.height + 6, BOX_Y + BOX_H - 6 - opts.length * 12);
     opts.forEach((o, i) => {
       const t = this.choiceTexts[i];
       t.setVisible(true)
         .setPosition(x, y0 + i * 12)
-        .setText(`${i === this.choiceIdx ? '▶ ' : '  '}${o.label}`)
+        .setText(o.label)
         .setColor(i === this.choiceIdx ? '#d98a2b' : '#9ea8ad');
     });
+    this.choiceCursor.setVisible(true).setPosition(this.bodyText.x + 6, y0 + this.choiceIdx * 12 + 4);
   }
 
   private advance(): void {

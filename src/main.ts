@@ -1,28 +1,32 @@
 import Phaser from 'phaser';
-import '@fontsource/press-start-2p/400.css';
 import { GAME_W, GAME_H, VERSION } from './config';
 import { BootScene } from './scenes/BootScene';
 import { WorldScene } from './scenes/WorldScene';
 import { UIScene } from './scenes/UIScene';
 import { controls } from './input/Controls';
 import { GameState } from './systems/GameState';
+import { Settings } from './systems/Settings';
 
 const versionEl = document.getElementById('version');
 if (versionEl) versionEl.textContent = `v${VERSION}`;
 
-/** Zoom entier : le plus grand multiple de 480x270 qui tient dans la fenêtre. */
-function zoomEntier(): number {
-  return Math.max(1, Math.floor(Math.min(window.innerWidth / GAME_W, window.innerHeight / GAME_H)));
+/**
+ * Zoom du canevas (taille CSS = 480 * zoom), calculé en pixels PHYSIQUES :
+ *  - « Net » : multiple entier de 480x270 en pixels de l'écran, donc chaque pixel du jeu couvre un nombre
+ *    entier de pixels physiques même avec la mise à l'échelle de Windows (125 %, 150 %...) ;
+ *    la taille CSS vaut alors 480 * z / devicePixelRatio, des bandes sombres entourent l'image ;
+ *  - « Plein cadre » : agrandit au maximum la fenêtre, proportions gardées (Steam Deck, 1280x800).
+ */
+export function calculerZoom(): number {
+  const dpr = window.devicePixelRatio || 1;
+  if (Settings.affichage === 'plein') {
+    return Math.min(window.innerWidth / GAME_W, window.innerHeight / GAME_H);
+  }
+  const z = Math.max(1, Math.floor(Math.min((window.innerWidth * dpr) / GAME_W, (window.innerHeight * dpr) / GAME_H) + 1e-6));
+  return z / dpr;
 }
 
-async function demarrer(): Promise<void> {
-  // La police pixel doit être chargée avant la création des textes Phaser.
-  try {
-    await document.fonts.load('8px "Press Start 2P"');
-  } catch {
-    /* repli monospace */
-  }
-
+function demarrer(): void {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'jeu',
@@ -31,14 +35,16 @@ async function demarrer(): Promise<void> {
     backgroundColor: '#1a1412',
     pixelArt: true,
     roundPixels: true,
+    antialias: false,
     physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 0 }, debug: false } },
-    scale: { mode: Phaser.Scale.NONE, zoom: zoomEntier(), autoCenter: Phaser.Scale.CENTER_BOTH },
+    scale: { mode: Phaser.Scale.NONE, zoom: calculerZoom() },
     scene: [BootScene, WorldScene, UIScene]
   });
 
-  const ajuster = () => game.scale.setZoom(zoomEntier());
+  const ajuster = () => game.scale.setZoom(calculerZoom());
   window.addEventListener('resize', ajuster);
   document.addEventListener('fullscreenchange', () => setTimeout(ajuster, 50));
+  Settings.onChange(ajuster);
 
   controls.attach();
   game.events.on(Phaser.Core.Events.PRE_STEP, () => controls.update());
@@ -52,7 +58,7 @@ async function demarrer(): Promise<void> {
   });
 
   // Accès de contrôle (tests automatiques, console).
-  Object.assign(window, { __game: game, __gs: GameState });
+  Object.assign(window, { __game: game, __gs: GameState, __zoom: calculerZoom });
 }
 
-void demarrer();
+demarrer();

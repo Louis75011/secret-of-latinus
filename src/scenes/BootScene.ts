@@ -4,6 +4,8 @@
  */
 import Phaser from 'phaser';
 import { CONTOUR, PALETTES } from '../config';
+import { pixelTexture } from '../ui/Pixel';
+import { preloadFont, registerFont } from '../ui/Text';
 
 const C = PALETTES.celte;
 
@@ -12,7 +14,17 @@ export class BootScene extends Phaser.Scene {
     super('BootScene');
   }
 
+  preload(): void {
+    preloadFont(this);
+  }
+
   create(): void {
+    registerFont(this);
+    // Curseurs dessinés pixel par pixel (plus aucun glyphe hors police : ni ▶ ni ▼).
+    const cur = { d: CONTOUR, B: PALETTES.grece.bronzeDore };
+    pixelTexture(this, 'curseur', ['dd.....', 'dBdd...', 'dBBBdd.', 'dBBBBBd', 'dBBBdd.', 'dBdd...', 'dd.....'], cur);
+    pixelTexture(this, 'fleche_bas', ['ddddddd', 'dBBBBBd', '.dBBBd.', '..dBd..', '...d...'], cur);
+
     const g = this.add.graphics();
 
     // Léo, 24x32, ancré aux pieds : chemise claire, pantalon bleu (restaurateur d'aujourd'hui).

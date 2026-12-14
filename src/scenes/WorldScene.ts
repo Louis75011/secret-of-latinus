@@ -12,7 +12,8 @@ import type { ScentNode, WorldApi } from '../entities/types';
 import { controls } from '../input/Controls';
 import { bus, EV, GameState } from '../systems/GameState';
 import { DIALOGUES, FORMULAS, INGREDIENTS, ITEMS } from '../systems/data';
-import { CONTOUR, FONT, PALETTES } from '../config';
+import { CONTOUR, PALETTES } from '../config';
+import { txt, type PixelText } from '../ui/Text';
 
 const C = PALETTES.celte;
 export const WORLD_W = 1200;
@@ -22,7 +23,7 @@ const START: Point = { x: 120, y: 300 };
 interface Npc {
   id: string;
   sprite: Phaser.GameObjects.Image;
-  hint: Phaser.GameObjects.Text;
+  hint: PixelText;
 }
 
 interface Trigger {
@@ -249,20 +250,13 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
       flag: 'arrivee_bibracte'
     });
 
-    this.add
-      .text(970, 80, 'BIBRACTE-DES-BRUMES', { fontFamily: FONT, fontSize: '8px', color: '#d98a2b' })
-      .setOrigin(0.5)
-      .setDepth(80);
+    txt(this, 970, 80, 'BIBRACTE-DES-BRUMES', { color: '#d98a2b', origin: 0.5, outline: true, depth: 80 });
   }
 
   private addNpc(id: string, key: string, x: number, y: number): void {
     const sprite = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y);
     this.walls.add(this.add.rectangle(x - 7, y - 8, 14, 8, 0, 0).setOrigin(0));
-    const hint = this.add
-      .text(x, y - 38, '...', { fontFamily: FONT, fontSize: '8px', color: '#edeae4' })
-      .setOrigin(0.5)
-      .setDepth(2000)
-      .setVisible(false);
+    const hint = txt(this, x, y - 38, '...', { origin: 0.5, outline: true, depth: 2000 }).setVisible(false);
     this.npcs.push({ id, sprite, hint });
   }
 
@@ -448,11 +442,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   }
 
   bark(by: Character, text: string): void {
-    const t = this.add
-      .text(by.x, by.y - by.displayHeight - 2, text, { fontFamily: FONT, fontSize: '8px', color: '#edeae4' })
-      .setOrigin(0.5, 1)
-      .setDepth(3000)
-      .setStroke('#1a1412', 3);
+    const t = txt(this, Math.round(by.x), Math.round(by.y - by.displayHeight - 2), text, { origin: [0.5, 1], outline: true, depth: 3000 });
     this.tweens.add({ targets: t, y: t.y - 10, alpha: 0, delay: 500, duration: 500, onComplete: () => t.destroy() });
   }
 
@@ -526,15 +516,12 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   // ---------------------------------------------------------------- Effets
 
   private damageText(x: number, y: number, n: number, color: number, prefix = ''): void {
-    const t = this.add
-      .text(x, y, `${prefix}${Math.round(n)}`, {
-        fontFamily: FONT,
-        fontSize: '8px',
-        color: `#${color.toString(16).padStart(6, '0')}`
-      })
-      .setOrigin(0.5)
-      .setDepth(3000)
-      .setStroke('#1a1412', 3);
+    const t = txt(this, Math.round(x), Math.round(y), `${prefix}${Math.round(n)}`, {
+      color: `#${color.toString(16).padStart(6, '0')}`,
+      origin: 0.5,
+      outline: true,
+      depth: 3000
+    });
     this.tweens.add({ targets: t, y: y - 14, alpha: 0, duration: 650, onComplete: () => t.destroy() });
   }
 
