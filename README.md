@@ -1,6 +1,6 @@
 # Secret of Latinus
 
-**Jouer en ligne : à venir (le lien est ajouté dès la mise en ligne).**
+**[Jouer en ligne](https://secret-of-latinus.vercel.app)** : https://secret-of-latinus.vercel.app
 
 Action-RPG 16-bit en vue de dessus, **simili de Secret of Evermore** (Super Nintendo, 1995). Léo, jeune restaurateur d'art, et son chien Argos sont projetés dans la mémoire d'une sphère armillaire d'orichalque et remontent quatre strates de l'Europe antique, d'Occident en Orient. L'acte I (marais des Carnutes et Bibracte-des-Brumes) est jouable.
 
