@@ -5,6 +5,7 @@ import { WorldScene } from './scenes/WorldScene';
 import { UIScene } from './scenes/UIScene';
 import { TitleScene, COMMANDES } from './scenes/TitleScene';
 import { Salle } from './systems/Salle';
+import { Musique } from './audio/Musique';
 import { controls } from './input/Controls';
 import { GameState } from './systems/GameState';
 import { Settings } from './systems/Settings';
@@ -101,7 +102,8 @@ function demarrer(): void {
   });
 
   // Accès de contrôle (tests automatiques, console).
-  Object.assign(window, { __game: game, __gs: GameState, __zoom: calculerZoom, __salle: Salle });
+  Object.assign(window, { __game: game, __gs: GameState, __zoom: calculerZoom, __salle: Salle, __musique: Musique });
+  Musique.armer();
 }
 
 demarrer();

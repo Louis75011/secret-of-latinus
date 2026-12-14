@@ -16,6 +16,8 @@ import { PALETTES, GAME_H, GAME_W } from '../config';
 import { buildGround, WORLD_H, WORLD_W } from '../art/tiles';
 import { Settings } from '../systems/Settings';
 import { Salle } from '../systems/Salle';
+import { Musique } from '../audio/Musique';
+import type { ThemeId } from '../audio/synth';
 import { JALONS, Save, type Sauvegarde } from '../systems/Save';
 import { txt, type PixelText } from '../ui/Text';
 
@@ -73,6 +75,10 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   /** Tous les sangliers de la carte, dans l'ordre de création (la liste `boars` perd les vaincus). */
   private betes: Boar[] = [];
   private jalons = new Set<string>();
+  /** Vrai de l'ouverture (atelier) jusqu'à la fin du réveil : thème « atelier ». */
+  private ouverture = false;
+  private horlogeMusique = 0;
+  private dernierCombat = -99;
 
   constructor() {
     super('WorldScene');
@@ -163,14 +169,36 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     bus.on(EV.DIALOGUE_END, this.onDialogueEnd, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => bus.off(EV.DIALOGUE_END, this.onDialogueEnd, this));
     if (sauvegarde) this.restaurer(sauvegarde);
-    else this.time.delayedCall(120, () => bus.emit(EV.DIALOGUE, 'scene0_atelier'));
+    else {
+      this.ouverture = true;
+      this.time.delayedCall(120, () => bus.emit(EV.DIALOGUE, 'scene0_atelier'));
+    }
+    this.dernierCombat = -99;
+    this.choisirMusique();
 
     (window as unknown as { __world: WorldScene }).__world = this;
   }
 
   private onDialogueEnd(id: string): void {
     if (id === 'scene0_atelier') this.time.delayedCall(250, () => bus.emit(EV.DIALOGUE, 'scene1_reveil'));
+    if (id === 'scene1_reveil') this.ouverture = false;
     this.verifierJalons();
+  }
+
+  // ---------------------------------------------------------------- Musique
+
+  /** Thème du moment : atelier à l'ouverture, combat près d'une bête, sinon marais ou Bibracte selon le lieu. */
+  private themeVoulu(): ThemeId {
+    if (this.ouverture) return 'atelier';
+    const maintenant = this.time.now / 1000;
+    const proche = this.boars.some((b) => !b.dead && [this.hero, this.dog].some((c) => Math.hypot(b.x - c.x, b.y - c.y) < 130));
+    if (proche) this.dernierCombat = maintenant;
+    if (maintenant - this.dernierCombat < 4) return 'combat';
+    return this.hero.x > 740 ? 'bibracte' : 'marais';
+  }
+
+  private choisirMusique(): void {
+    Musique.jouer(this.themeVoulu());
   }
 
   // ---------------------------------------------------------------- Sauvegarde
@@ -194,7 +222,10 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
       betesMortes: this.betes.map((b, i) => (b.dead || !b.active ? i : -1)).filter((i) => i >= 0),
       lieu: this.hero.x > 740 ? 'Bibracte-des-Brumes' : 'Marais des Carnutes'
     });
-    if (ok && annoncer) bus.emit(EV.NOTIFY, 'Partie sauvegardée.');
+    if (ok && annoncer) {
+      bus.emit(EV.NOTIFY, 'Partie sauvegardée.');
+      Musique.effet('sauvegarde');
+    }
     return ok;
   }
 
@@ -362,6 +393,11 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   update(_t: number, deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, 0.05);
     this.animateAmbiance(dt);
+    this.horlogeMusique += dt;
+    if (this.horlogeMusique > 0.4) {
+      this.horlogeMusique = 0;
+      this.choisirMusique();
+    }
     if (this.registry.get('frozen')) {
       this.hero.setVelocity(0, 0);
       this.dog.setVelocity(0, 0);
@@ -532,6 +568,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   digNode(node: ScentNode, by: Character): void {
     if (node.dug) return;
     node.dug = true;
+    Musique.effet('pas_fouille');
     node.sprite.setTint(0x2e2219).setAlpha(1);
     GameState.addIngredient(node.ingredient, 1);
     this.burst(node.x, node.y, 0x4a3728, 10);
@@ -576,6 +613,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
       return false;
     }
     Salle.add('formules');
+    Musique.effet('formule');
     const power = GameState.formulaPower(id);
     const caster = this.hero.ko ? this.dog : this.hero;
     const from = caster.feet;

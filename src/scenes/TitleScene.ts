@@ -10,6 +10,7 @@ import { buildTitleBackground } from '../art/titre';
 import { panel } from '../art/ui';
 import { GAME_H, GAME_W, VERSION } from '../config';
 import { controls } from '../input/Controls';
+import { Musique } from '../audio/Musique';
 import { Salle, NIVEAUX } from '../systems/Salle';
 import { Save } from '../systems/Save';
 import { Settings, VITESSES, type Affichage, type VitesseTexte } from '../systems/Settings';
@@ -96,6 +97,7 @@ export class TitleScene extends Phaser.Scene {
     txt(this, 4, GAME_H - 10, 'Haut/bas : choisir  Espace : valider', { color: '#7a6a4f', depth: 30 });
 
     this.cameras.main.fadeIn(350, 26, 20, 18);
+    Musique.jouer('titre');
     this.show('menu');
     (window as unknown as { __titre: TitleScene }).__titre = this;
   }
@@ -299,6 +301,7 @@ export class TitleScene extends Phaser.Scene {
   private valider(d: -1 | 1): void {
     const r = this.rows[this.idx];
     if (!r || (r.enabled && !r.enabled())) return;
+    Musique.effet('menu_valide');
     if (r.change && !r.press) r.change(d);
     else r.press?.();
     this.rafraichir();
@@ -306,6 +309,7 @@ export class TitleScene extends Phaser.Scene {
 
   private deplacer(d: 1 | -1): void {
     if (!this.rows.length) return;
+    Musique.effet('menu_bouge');
     for (let k = 0; k < this.rows.length; k++) {
       this.idx = (this.idx + d + this.rows.length) % this.rows.length;
       const r = this.rows[this.idx];
@@ -339,6 +343,7 @@ export class TitleScene extends Phaser.Scene {
     this.mist.tilePositionX = Math.round(this.t * 5);
     if (this.partant || Salle.isOpen()) return;
     if (this.page !== 'menu' && (controls.justDown('cancel') || (this.rows.length === 0 && controls.justDown('confirm')))) {
+      Musique.effet('menu_retour');
       this.show('menu');
       return;
     }

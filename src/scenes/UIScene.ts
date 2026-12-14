@@ -13,6 +13,7 @@ import { bus, EV, GameState } from '../systems/GameState';
 import { WEAPONS } from '../systems/data';
 import { RingMenu } from '../ui/RingMenu';
 import { Salle } from '../systems/Salle';
+import { Musique } from '../audio/Musique';
 import type { Character } from '../entities/Character';
 import type { WorldScene } from './WorldScene';
 
@@ -65,10 +66,14 @@ export class UIScene extends Phaser.Scene {
       bus.on(ev, fn, this);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => bus.off(ev, fn, this));
     };
-    on(EV.DIALOGUE, (id: string) => this.dialogue.start(id));
+    on(EV.DIALOGUE, (id: string) => {
+      this.dialogue.start(id);
+      Musique.baisserPourDialogue(this.dialogue.active);
+    });
     on(EV.NOTIFY, (text: string) => this.notify(text));
     on(EV.CONTROL, (name: string) => this.notify(`Vous dirigez ${name}.`));
     on(EV.DIALOGUE_END, (id: string) => {
+      Musique.baisserPourDialogue(this.dialogue.active);
       // Premier réveil : quelques bulles d aide, une seule fois par appareil.
       if (id === 'scene1_reveil') this.time.delayedCall(400, () => void Salle.firstGuide('main'));
     });
@@ -186,12 +191,14 @@ export class UIScene extends Phaser.Scene {
   pauseSalle(): void {
     if (this.salleOuverte) return;
     this.salleOuverte = true;
+    Musique.etoufferPourPause(true);
     this.openOverlay();
   }
 
   reprendreSalle(): void {
     if (!this.salleOuverte) return;
     this.salleOuverte = false;
+    Musique.etoufferPourPause(false);
     controls.consume('attack');
     controls.consume('confirm');
     controls.consume('cancel');

@@ -3,6 +3,7 @@
  * jauge d'endurance, dégâts, suivi par miettes (breadcrumbs) quand il n'est pas dirigé.
  */
 import Phaser from 'phaser';
+import { Musique } from '../audio/Musique';
 
 export interface Point {
   x: number;
@@ -120,6 +121,7 @@ export abstract class Character extends Phaser.Physics.Arcade.Sprite {
     this.hp = Math.max(0, Math.round(this.hp - amount));
     this.invuln = 0.8;
     this.knock = 0.15;
+    Musique.effet('degats');
     const f = this.feet;
     const dx = f.x - from.x;
     const dy = f.y - from.y;

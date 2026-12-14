@@ -9,12 +9,15 @@ import { buildSprites } from '../art/sprites';
 import { buildFirefly, buildMist, buildWalls, buildWater } from '../art/tiles';
 import { buildUiArt } from '../art/ui';
 import { CONTOUR, PALETTES } from '../config';
+import { Musique } from '../audio/Musique';
 import { pixelTexture } from '../ui/Pixel';
 import { preloadFont, registerFont } from '../ui/Text';
 
 interface Manifeste {
   portraits?: string[];
   sprites?: { key: string; file: string; w: number; h: number }[];
+  /** Thèmes musicaux (titre, atelier, marais, bibracte, combat) fournis en assets/audio/<id>.ogg. */
+  audio?: string[];
 }
 
 export class BootScene extends Phaser.Scene {
@@ -34,6 +37,7 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     registerFont(this);
+    Musique.declarerFichiers(((this.cache.json.get('manifeste') ?? {}) as Manifeste).audio ?? []);
     // Curseurs dessinés pixel par pixel (plus aucun glyphe hors police : ni ▶ ni ▼).
     const cur = { d: CONTOUR, B: PALETTES.grece.bronzeDore };
     pixelTexture(this, 'curseur', ['dd.....', 'dBdd...', 'dBBBdd.', 'dBBBBBd', 'dBBBdd.', 'dBdd...', 'dd.....'], cur);

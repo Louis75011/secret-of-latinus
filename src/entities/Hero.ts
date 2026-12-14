@@ -9,6 +9,7 @@ import Phaser from 'phaser';
 import { Character } from './Character';
 import type { WorldApi } from './types';
 import { controls } from '../input/Controls';
+import { Musique } from '../audio/Musique';
 import { GameState } from '../systems/GameState';
 import { WEAPONS, type WeaponDef } from '../systems/data';
 
@@ -103,11 +104,13 @@ export class Hero extends Character {
     const f = this.feet;
     const center = { x: f.x + this.facing.x * w.range * 0.7, y: f.y - 6 + this.facing.y * w.range * 0.7 };
     this.world.meleeHit(this, center, w.range * 0.6, w.damage * factor, false);
+    Musique.effet('coup');
     this.stamina = 0;
   }
 
   /** Attaque spéciale circulaire, plus large et plus forte à chaque niveau. */
   special(level: number): void {
+    Musique.effet('coup_fort');
     const w = this.weapon;
     const f = this.feet;
     const radius = w.range + 8 * level;

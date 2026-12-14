@@ -4,6 +4,7 @@
  */
 import Phaser from 'phaser';
 import { Salle } from '../systems/Salle';
+import { Musique } from '../audio/Musique';
 import type { Character, Point } from './Character';
 
 type BoarState = 'wander' | 'charge' | 'stun';
@@ -101,6 +102,7 @@ export class Boar extends Phaser.Physics.Arcade.Sprite {
     if (this.dead) return false;
     // Difficulté (menu commun) : les bêtes encaissent plus ou moins.
     this.hp -= amount / Salle.vieBetes();
+    Musique.effet(this.hp <= 0 ? 'bete_morte' : 'touche');
     this.barBg.setVisible(true);
     this.bar.setVisible(true);
     const me = this.feet;
