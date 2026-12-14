@@ -1,0 +1,52 @@
+{
+  "massue_chene": {
+    "name": "Massue de chêne",
+    "act": 1,
+    "kind": "contondant",
+    "damage": 8,
+    "recovery": 1.0,
+    "range": 20,
+    "maxChargeLevel": 1,
+    "description": "Bois de chêne sacré des Carnutes. Lourde, honnête, sans finesse."
+  },
+  "epee_bronze": {
+    "name": "Épée longue de bronze",
+    "act": 1,
+    "kind": "tranchant",
+    "damage": 12,
+    "recovery": 1.2,
+    "range": 24,
+    "maxChargeLevel": 2,
+    "description": "Forgée par Gobannos à Bibracte-des-Brumes. Tranche les ronces."
+  },
+  "glaive_romain": {
+    "name": "Gladius de légionnaire",
+    "act": 2,
+    "kind": "tranchant",
+    "damage": 16,
+    "recovery": 1.1,
+    "range": 22,
+    "maxChargeLevel": 3,
+    "description": "Acte II - Méditerranée romaine. Verrouillé dans ce prototype."
+  },
+  "xiphos": {
+    "name": "Xiphos d'hoplite",
+    "act": 3,
+    "kind": "tranchant",
+    "damage": 20,
+    "recovery": 1.2,
+    "range": 24,
+    "maxChargeLevel": 3,
+    "description": "Acte III - Grèce hellénistique. Verrouillé dans ce prototype."
+  },
+  "lance_cataphracte": {
+    "name": "Lance de cataphracte",
+    "act": 4,
+    "kind": "perforant",
+    "damage": 26,
+    "recovery": 1.4,
+    "range": 32,
+    "maxChargeLevel": 4,
+    "description": "Acte IV - Confins orientaux. Verrouillé dans ce prototype."
+  }
+}

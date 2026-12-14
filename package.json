@@ -1,0 +1,23 @@
+{
+  "name": "secret-of-latinus",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Action-RPG 16-bit en vue de dessus (simili de Secret of Evermore) - prototype géométrique",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "author": "Louis Rouanet (arx-systema.fr)",
+  "dependencies": {
+    "@fontsource/press-start-2p": "^5.3.1",
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}

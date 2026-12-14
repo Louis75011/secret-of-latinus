@@ -1,0 +1,253 @@
+/**
+ * Dialogues : affichage progressif du texte, portraits 64x64 à bordure de bronze,
+ * choix binaires, enchaînements (next) et événements (remise d'objets, drapeaux...).
+ * Données : src/data/dialogues.json.
+ */
+import Phaser from 'phaser';
+import { CONTOUR, FONT, GAME_H, GAME_W, PALETTES } from '../config';
+import { controls } from '../input/Controls';
+import { DIALOGUES, type DialogueEvent, type DialogueLine } from './data';
+import { bus, EV, GameState } from './GameState';
+
+const BOX_H = 84;
+const BOX_Y = GAME_H - BOX_H - 6;
+const CPS = 55; // caractères par seconde
+
+export class DialogueSystem {
+  active = false;
+  private id = '';
+  private lines: DialogueLine[] = [];
+  private index = 0;
+  private shown = 0;
+  private full = '';
+  private choiceIdx = 0;
+  private choosing = false;
+  private queue: string[] = [];
+  private root: Phaser.GameObjects.Container;
+  private portrait: Phaser.GameObjects.Container;
+  private portraitFill: Phaser.GameObjects.Rectangle;
+  private portraitInitial: Phaser.GameObjects.Text;
+  private nameText: Phaser.GameObjects.Text;
+  private bodyText: Phaser.GameObjects.Text;
+  private choiceTexts: Phaser.GameObjects.Text[] = [];
+  private arrow: Phaser.GameObjects.Text;
+  private mood: Phaser.GameObjects.Container | null = null;
+
+  constructor(private scene: Phaser.Scene, private onOpen: () => void, private onClose: () => void) {
+    const s = scene;
+    this.root = s.add.container(0, 0).setDepth(5000).setVisible(false);
+    const box = s.add.rectangle(6, BOX_Y, GAME_W - 12, BOX_H, CONTOUR, 0.94).setOrigin(0);
+    box.setStrokeStyle(2, PALETTES.celte.bronze);
+    const inner = s.add.rectangle(9, BOX_Y + 3, GAME_W - 18, BOX_H - 6).setOrigin(0).setStrokeStyle(1, PALETTES.grece.bronzeDore, 0.6);
+
+    // Portrait 64x64 encadré de bronze ciselé (placeholder géométrique).
+    this.portrait = s.add.container(14, BOX_Y + 6);
+    const frame = s.add.rectangle(0, 0, 64, 64, PALETTES.celte.bronze).setOrigin(0);
+    const frame2 = s.add.rectangle(2, 2, 60, 60, PALETTES.grece.bronzeDore).setOrigin(0);
+    this.portraitFill = s.add.rectangle(4, 4, 56, 56, 0x555555).setOrigin(0);
+    this.portraitInitial = s.add
+      .text(32, 34, '?', { fontFamily: FONT, fontSize: '24px', color: '#1a1412' })
+      .setOrigin(0.5);
+    this.portrait.add([frame, frame2, this.portraitFill, this.portraitInitial]);
+
+    this.nameText = s.add.text(0, BOX_Y + 8, '', { fontFamily: FONT, fontSize: '8px', color: '#d98a2b' });
+    this.bodyText = s.add.text(0, BOX_Y + 22, '', {
+      fontFamily: FONT,
+      fontSize: '8px',
+      color: '#edeae4',
+      lineSpacing: 4,
+      wordWrap: { width: 380, useAdvancedWrap: true }
+    });
+    this.arrow = s.add.text(GAME_W - 20, BOX_Y + BOX_H - 14, '▼', { fontFamily: FONT, fontSize: '8px', color: '#c59b27' });
+    s.tweens.add({ targets: this.arrow, alpha: 0.2, yoyo: true, repeat: -1, duration: 400 });
+    for (let i = 0; i < 2; i++) {
+      this.choiceTexts.push(s.add.text(0, 0, '', { fontFamily: FONT, fontSize: '8px', color: '#edeae4' }));
+    }
+    this.root.add([box, inner, this.portrait, this.nameText, this.bodyText, this.arrow, ...this.choiceTexts]);
+  }
+
+  /** Lance un dialogue par son identifiant (mis en file si un autre est en cours). */
+  start(id: string): void {
+    if (!DIALOGUES.dialogues[id]) {
+      console.warn(`Dialogue inconnu : ${id}`);
+      return;
+    }
+    if (this.active) {
+      this.queue.push(id);
+      return;
+    }
+    this.active = true;
+    controls.consume('confirm');
+    this.onOpen();
+    this.load(id);
+    this.root.setVisible(true);
+  }
+
+  private load(id: string): void {
+    const d = DIALOGUES.dialogues[id];
+    this.id = id;
+    this.lines = d.lines;
+    this.index = 0;
+    this.setMood(d.mood);
+    this.showLine();
+  }
+
+  private setMood(mood?: string): void {
+    if (mood === 'atelier' && !this.mood) {
+      // Scène 0 : atelier contemporain, palette désaturée, éclairage de lampe, sphère armillaire.
+      const s = this.scene;
+      const bg = s.add.rectangle(0, 0, GAME_W, GAME_H, 0x2a2420).setOrigin(0);
+      const glow = s.add.circle(GAME_W / 2, 92, 80, 0xd8cbb8, 0.12);
+      const table = s.add.rectangle(GAME_W / 2, 150, 260, 14, 0x4a3f36).setStrokeStyle(1, CONTOUR);
+      const cx = GAME_W / 2;
+      const cy = 112;
+      const sphere = s.add.graphics().setPosition(cx, cy);
+      const dog = s.add.image(cx + 70, 146, 'dog');
+      const hero = s.add.image(cx - 60, 150, 'hero').setOrigin(0.5, 1);
+      this.mood = s.add.container(0, 0, [bg, glow, table, sphere, hero, dog]).setDepth(4900);
+      sphere.lineStyle(2, 0xb9a56a).strokeCircle(0, 0, 30);
+      sphere.lineStyle(1, 0xb9a56a).strokeEllipse(0, 0, 60, 18).strokeEllipse(0, 0, 18, 60);
+      sphere.fillStyle(0xc59b27).fillCircle(0, 0, 4);
+      s.tweens.add({ targets: sphere, angle: 360, duration: 9000, repeat: -1 });
+    } else if (mood !== 'atelier' && this.mood) {
+      this.scene.tweens.killTweensOf(this.mood.list);
+      this.mood.destroy();
+      this.mood = null;
+    }
+  }
+
+  private showLine(): void {
+    const line = this.lines[this.index];
+    const sp = DIALOGUES.speakers[line.speaker] ?? { name: line.speaker, color: '#edeae4' };
+    const hasPortrait = !!sp.portrait;
+    this.portrait.setVisible(hasPortrait);
+    if (hasPortrait) {
+      this.portraitFill.setFillStyle(Phaser.Display.Color.HexStringToColor(sp.portrait!).color);
+      this.portraitInitial.setText(sp.name.charAt(0));
+    }
+    const x = hasPortrait ? 88 : 18;
+    this.nameText.setPosition(x, BOX_Y + 8).setText(sp.name).setColor(sp.color);
+    this.bodyText.setPosition(x, sp.name ? BOX_Y + 22 : BOX_Y + 12);
+    this.bodyText.setWordWrapWidth(GAME_W - x - 22);
+    this.full = line.text;
+    this.shown = 0;
+    this.bodyText.setText('');
+    this.choosing = false;
+    this.choiceTexts.forEach((t) => t.setVisible(false));
+    this.arrow.setVisible(false);
+    line.events?.forEach((e) => this.runEvent(e));
+  }
+
+  private runEvent(e: DialogueEvent): void {
+    switch (e.type) {
+      case 'give_item':
+        GameState.addItem(e.item, e.qty ?? 1);
+        break;
+      case 'give_ingredient':
+        GameState.addIngredient(e.id, e.qty ?? 1);
+        break;
+      case 'give_weapon':
+        GameState.addWeapon(e.id, e.equip);
+        break;
+      case 'learn_formula':
+        GameState.learnFormula(e.id);
+        break;
+      case 'set_flag':
+        GameState.setFlag(e.flag);
+        break;
+      case 'notify':
+        bus.emit(EV.NOTIFY, e.text);
+        break;
+      case 'flash':
+        bus.emit(EV.FLASH);
+        break;
+    }
+  }
+
+  update(dt: number): void {
+    if (!this.active) return;
+    if (this.shown < this.full.length) {
+      this.shown = Math.min(this.full.length, this.shown + CPS * dt);
+      this.bodyText.setText(this.full.slice(0, Math.floor(this.shown)));
+      if (controls.justDown('confirm')) {
+        this.shown = this.full.length;
+        this.bodyText.setText(this.full);
+      }
+      if (this.shown >= this.full.length) this.onTyped();
+      return;
+    }
+    if (this.choosing) {
+      const opts = this.lines[this.index].choice!.options;
+      if (controls.justDown('up') || controls.justDown('down')) {
+        this.choiceIdx = (this.choiceIdx + 1) % opts.length;
+        this.renderChoices();
+      }
+      if (controls.justDown('confirm')) {
+        const opt = opts[this.choiceIdx];
+        opt.events?.forEach((e) => this.runEvent(e));
+        if (opt.next) {
+          this.load(opt.next);
+          return;
+        }
+        this.advance();
+      }
+      return;
+    }
+    if (controls.justDown('confirm') || controls.justDown('cancel')) this.advance();
+  }
+
+  private onTyped(): void {
+    const line = this.lines[this.index];
+    if (line.choice) {
+      this.choosing = true;
+      this.choiceIdx = 0;
+      this.renderChoices();
+    } else {
+      this.arrow.setVisible(true);
+    }
+  }
+
+  private renderChoices(): void {
+    const opts = this.lines[this.index].choice!.options;
+    const x = this.bodyText.x + 8;
+    const y0 = Math.min(this.bodyText.y + this.bodyText.height + 6, BOX_Y + BOX_H - 6 - opts.length * 12);
+    opts.forEach((o, i) => {
+      const t = this.choiceTexts[i];
+      t.setVisible(true)
+        .setPosition(x, y0 + i * 12)
+        .setText(`${i === this.choiceIdx ? '▶ ' : '  '}${o.label}`)
+        .setColor(i === this.choiceIdx ? '#d98a2b' : '#9ea8ad');
+    });
+  }
+
+  private advance(): void {
+    const line = this.lines[this.index];
+    if (line.next) {
+      this.load(line.next);
+      return;
+    }
+    this.index++;
+    if (this.index < this.lines.length) {
+      this.showLine();
+      return;
+    }
+    this.finish();
+  }
+
+  private finish(): void {
+    const id = this.id;
+    this.setMood(undefined);
+    const next = this.queue.shift();
+    if (next) {
+      bus.emit(EV.DIALOGUE_END, id);
+      this.load(next);
+      return;
+    }
+    this.active = false;
+    this.root.setVisible(false);
+    this.onClose();
+    controls.consume('confirm');
+    controls.consume('attack');
+    bus.emit(EV.DIALOGUE_END, id);
+  }
+}

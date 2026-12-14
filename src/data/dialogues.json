@@ -1,0 +1,177 @@
+{
+  "speakers": {
+    "narrateur": { "name": "", "color": "#d8cbb8" },
+    "leo": { "name": "Léo", "color": "#d98a2b", "portrait": "#c47a3a" },
+    "argos": { "name": "Argos", "color": "#9ea8ad", "portrait": "#7d7f80" },
+    "diviciacos": { "name": "Diviciacos", "color": "#9fbf6a", "portrait": "#e8e2d0" },
+    "gobannos": { "name": "Gobannos", "color": "#d98a2b", "portrait": "#7a6a4f" }
+  },
+
+  "npcs": {
+    "diviciacos": [
+      { "if": "!met_diviciacos", "dialogue": "diviciacos_rencontre" },
+      { "if": "!has_braise_tip", "dialogue": "diviciacos_conseil" },
+      { "dialogue": "diviciacos_repete" }
+    ],
+    "gobannos": [
+      { "if": "!met_diviciacos", "dialogue": "gobannos_avant" },
+      { "if": "!epee_forgee", "dialogue": "gobannos_forge" },
+      { "dialogue": "gobannos_repete" }
+    ]
+  },
+
+  "dialogues": {
+    "scene0_atelier": {
+      "mood": "atelier",
+      "lines": [
+        { "speaker": "narrateur", "text": "Paris, atelier de restauration. Une lampe, de la poussière, et une sphère armillaire d'orichalque que nul n'a su dater." },
+        { "speaker": "leo", "text": "Encore un anneau grippé... Argos, couché. Ce n'est pas un jouet." },
+        { "speaker": "argos", "text": "Wouf !" },
+        { "speaker": "narrateur", "text": "La queue du chien heurte la sphère. Les cercles se mettent à tourner seuls." },
+        { "speaker": "leo", "text": "Argos, non !", "events": [{ "type": "flash" }] }
+      ]
+    },
+
+    "scene1_reveil": {
+      "lines": [
+        { "speaker": "leo", "text": "Des marais... de la brume... Où sommes-nous ?" },
+        { "speaker": "argos", "text": "Wouf ! Wouf !" },
+        { "speaker": "leo", "text": "Tu as raison, avançons. Et ce bout de chêne fera une massue convenable.", "events": [
+          { "type": "give_weapon", "id": "massue_chene", "equip": true },
+          { "type": "set_flag", "flag": "reveil" },
+          { "type": "notify", "text": "Se déplacer : ZQSD ou flèches. Frapper : Espace." }
+        ] }
+      ]
+    },
+
+    "tuto_endurance": {
+      "lines": [
+        { "speaker": "leo", "text": "Des sangliers ! Mieux vaut frapper quand le bras est reposé..." },
+        { "speaker": "narrateur", "text": "Chaque coup vide la jauge. Frapper avant 100 % ne porte qu'une fraction du coup. À 100 %, maintenez la touche pour charger." }
+      ]
+    },
+
+    "tuto_pistage": {
+      "lines": [
+        { "speaker": "argos", "text": "Snif... snif... Wouf !" },
+        { "speaker": "leo", "text": "Qu'as-tu déterré là ? De la tourbe sèche. Ça brûle bien, ça." },
+        { "speaker": "narrateur", "text": "L'icône de flair s'allume quand Argos sent un ingrédient enfoui. Tab : diriger Argos vous-même (passages étroits, dalles)." }
+      ]
+    },
+
+    "scene3_arrivee": {
+      "lines": [
+        { "speaker": "narrateur", "text": "Bibracte-des-Brumes. Un oppidum de torchis et de chaume derrière sa palissade." },
+        { "speaker": "leo", "text": "Des gens ! Enfin. Parlons-leur (approchez et appuyez sur Espace ou E)." }
+      ]
+    },
+
+    "diviciacos_rencontre": {
+      "lines": [
+        { "speaker": "diviciacos", "text": "Un étranger aux habits étranges, et un chien de bonne race. La sphère t'a donc appelé, toi aussi." },
+        { "speaker": "leo", "text": "La sphère ? Vous savez ce qui m'arrive ?" },
+        { "speaker": "diviciacos", "text": "Je sais qu'on ne traverse pas les cercles sans raison. Les anciens l'appelaient mémoire. Moi, je l'appelle épreuve.", "choice": {
+          "options": [
+            { "label": "Aidez-moi à rentrer.", "next": "diviciacos_aide" },
+            { "label": "Je n'ai besoin de personne.", "next": "diviciacos_fier" }
+          ]
+        } }
+      ]
+    },
+
+    "diviciacos_fier": {
+      "lines": [
+        { "speaker": "diviciacos", "text": "L'orgueil est un mauvais guide dans les marais. Prends tout de même ceci : on ne refuse pas le présent d'un vieillard.", "next": "diviciacos_dons" }
+      ]
+    },
+
+    "diviciacos_aide": {
+      "lines": [
+        { "speaker": "diviciacos", "text": "Rentrer ? Il faudra d'abord remonter les quatre strates, d'Occident en Orient. Commence par ceci.", "next": "diviciacos_dons" }
+      ]
+    },
+
+    "diviciacos_dons": {
+      "lines": [
+        { "speaker": "diviciacos", "text": "Un mortier, pour marier deux matières. Et la première formule : la Braise de Taranis. Tourbe et résine.", "events": [
+          { "type": "give_item", "item": "mortier", "qty": 1 },
+          { "type": "learn_formula", "id": "braise_taranis" },
+          { "type": "learn_formula", "id": "baume_gui" },
+          { "type": "learn_formula", "id": "fumee_tourbe" },
+          { "type": "give_ingredient", "id": "resine_pin", "qty": 3 },
+          { "type": "give_ingredient", "id": "cire_abeille", "qty": 2 },
+          { "type": "give_item", "item": "miel_carnutes", "qty": 2 },
+          { "type": "set_flag", "flag": "met_diviciacos" },
+          { "type": "notify", "text": "Mortier et 3 formules obtenus. Entrée : menu en anneau." }
+        ] },
+        { "speaker": "diviciacos", "text": "Va voir Gobannos, à la forge. Ta massue ne suffira pas contre ce qui rôde sous l'écorce." }
+      ]
+    },
+
+    "diviciacos_conseil": {
+      "lines": [
+        { "speaker": "diviciacos", "text": "Retiens ceci : le seigneur des bois se refait sans cesse. Le feu seul l'en empêche.", "events": [{ "type": "set_flag", "flag": "has_braise_tip" }] }
+      ]
+    },
+
+    "diviciacos_repete": {
+      "lines": [
+        { "speaker": "diviciacos", "text": "Chaque formule mûrit à l'usage. Plus tu la prononces, plus elle mord." }
+      ]
+    },
+
+    "gobannos_avant": {
+      "lines": [
+        { "speaker": "gobannos", "text": "Je ne forge pas pour les inconnus. Va d'abord saluer le druide." }
+      ]
+    },
+
+    "gobannos_forge": {
+      "lines": [
+        { "speaker": "gobannos", "text": "Le druide t'envoie ? Bien. J'ai du bronze, et l'enclume est chaude.", "choice": {
+          "options": [
+            { "label": "Forgez-moi une épée.", "next": "gobannos_epee" },
+            { "label": "Plus tard.", "next": "gobannos_plus_tard" }
+          ]
+        } }
+      ]
+    },
+
+    "gobannos_epee": {
+      "lines": [
+        { "speaker": "gobannos", "text": "Voilà. Longue, équilibrée, et elle chargera deux fois mieux que ta branche.", "events": [
+          { "type": "give_weapon", "id": "epee_bronze", "equip": true },
+          { "type": "set_flag", "flag": "epee_forgee" },
+          { "type": "notify", "text": "Épée longue de bronze obtenue (charge niveau 2)." }
+        ] }
+      ]
+    },
+
+    "gobannos_plus_tard": {
+      "lines": [
+        { "speaker": "gobannos", "text": "Comme tu veux. L'enclume ne refroidit jamais tout à fait." }
+      ]
+    },
+
+    "gobannos_repete": {
+      "lines": [
+        { "speaker": "gobannos", "text": "Entretiens la lame. Le bronze pardonne, mais il n'oublie rien." }
+      ]
+    },
+
+    "dalle_ouverte": {
+      "lines": [
+        { "speaker": "narrateur", "text": "Sous le poids d'Argos, la dalle s'enfonce. Plus loin, une palissade s'ouvre en grinçant." }
+      ]
+    },
+
+    "cache_miel": {
+      "lines": [
+        { "speaker": "leo", "text": "Une jarre de miel cachée là ! Bon chien.", "events": [
+          { "type": "give_item", "item": "miel_carnutes", "qty": 2 },
+          { "type": "set_flag", "flag": "cache_miel" }
+        ] }
+      ]
+    }
+  }
+}

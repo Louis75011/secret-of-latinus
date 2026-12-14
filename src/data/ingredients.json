@@ -1,0 +1,9 @@
+{
+  "tourbe_seche": { "name": "Tourbe sèche", "act": 1, "color": "#4a3728", "buried": true, "description": "Combustible des marais. Argos la flaire sous la mousse." },
+  "resine_pin": { "name": "Résine de pin", "act": 1, "color": "#d98a2b", "buried": false, "description": "Ambre encore tendre, collante, odorante." },
+  "gui": { "name": "Gui de chêne", "act": 1, "color": "#9fbf6a", "buried": true, "description": "Cueilli à la serpe d'or, dit-on. Ici, au flair." },
+  "cire_abeille": { "name": "Cire d'abeille", "act": 1, "color": "#e8c66a", "buried": false, "description": "Cire des ruches de l'oppidum." },
+  "sel_marin": { "name": "Sel d'Ostie", "act": 2, "color": "#d8cbb8", "buried": true, "description": "Acte II. Verrouillé dans ce prototype." },
+  "huile_olive": { "name": "Huile d'olive", "act": 3, "color": "#556b2f", "buried": false, "description": "Acte III. Verrouillé dans ce prototype." },
+  "encens": { "name": "Encens de Byzance", "act": 4, "color": "#e0a938", "buried": false, "description": "Acte IV. Verrouillé dans ce prototype." }
+}

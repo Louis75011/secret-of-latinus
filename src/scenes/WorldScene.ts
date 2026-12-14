@@ -1,0 +1,556 @@
+/**
+ * Monde de jeu (prototype géométrique de l'acte I) :
+ * Marais des Carnutes à l'ouest, oppidum de Bibracte-des-Brumes à l'est.
+ * Les cartes Tiled (act1_marsh.json, act1_village.json) remplaceront ce tracé à l'étape 3.
+ */
+import Phaser from 'phaser';
+import { Hero } from '../entities/Hero';
+import { Companion } from '../entities/Companion';
+import { Boar } from '../entities/Boar';
+import type { Character, Point } from '../entities/Character';
+import type { ScentNode, WorldApi } from '../entities/types';
+import { controls } from '../input/Controls';
+import { bus, EV, GameState } from '../systems/GameState';
+import { DIALOGUES, FORMULAS, INGREDIENTS, ITEMS } from '../systems/data';
+import { CONTOUR, FONT, PALETTES } from '../config';
+
+const C = PALETTES.celte;
+export const WORLD_W = 1200;
+export const WORLD_H = 540;
+const START: Point = { x: 120, y: 300 };
+
+interface Npc {
+  id: string;
+  sprite: Phaser.GameObjects.Image;
+  hint: Phaser.GameObjects.Text;
+}
+
+interface Trigger {
+  rect: Phaser.Geom.Rectangle;
+  dialogue: string;
+  flag: string;
+  requires?: string;
+}
+
+export class WorldScene extends Phaser.Scene implements WorldApi {
+  hero!: Hero;
+  dog!: Companion;
+  boars: Boar[] = [];
+  nodes: ScentNode[] = [];
+  npcs: Npc[] = [];
+  walls!: Phaser.Physics.Arcade.StaticGroup;
+  /** Obstacles franchissables par Argos seulement (trous de haie). */
+  holes!: Phaser.Physics.Arcade.StaticGroup;
+  private gate: Phaser.GameObjects.Rectangle | null = null;
+  private plate!: Phaser.GameObjects.Image;
+  private jar!: Phaser.GameObjects.Rectangle;
+  private triggers: Trigger[] = [];
+  private embers!: Phaser.Physics.Arcade.Group;
+  private koTimer = 0;
+  private nodeSeq = 0;
+
+  constructor() {
+    super('WorldScene');
+  }
+
+  get active(): Character {
+    return this.hero.controlled ? this.hero : this.dog;
+  }
+
+  get other(): Character {
+    return this.hero.controlled ? this.dog : this.hero;
+  }
+
+  create(): void {
+    GameState.reset();
+    this.boars = [];
+    this.nodes = [];
+    this.npcs = [];
+    this.triggers = [];
+
+    this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
+    this.walls = this.physics.add.staticGroup();
+    this.holes = this.physics.add.staticGroup();
+    this.embers = this.physics.add.group({ allowGravity: false });
+
+    this.buildGround();
+    this.buildMarsh();
+    this.buildSecret();
+    this.buildBibracte();
+
+    this.hero = new Hero(this, START.x, START.y, this);
+    this.dog = new Companion(this, START.x - 30, START.y + 8, this);
+    this.hero.controlled = true;
+
+    this.boars.push(new Boar(this, 340, 270), new Boar(this, 430, 210));
+
+    const chars = [this.hero, this.dog];
+    this.physics.add.collider(chars, this.walls);
+    this.physics.add.collider(this.hero, this.holes);
+    this.physics.add.collider(this.boars, this.walls);
+    this.physics.add.collider(this.boars, this.holes);
+    // Phaser peut inverser l'ordre des objets dans les rappels : on les identifie par leur classe.
+    const pair = <A, B>(x: unknown, y: unknown, isA: (o: unknown) => boolean): [A, B] =>
+      (isA(x) ? [x, y] : [y, x]) as [A, B];
+    const isBoar = (o: unknown) => o instanceof Boar;
+    this.physics.add.overlap(chars, this.boars, (x, y) => {
+      const [boar, c] = pair<Boar, Character>(x, y, isBoar);
+      if (!boar.dead) c.hurt(boar.contactDamage, boar.feet);
+    });
+    this.physics.add.collider(this.embers, this.walls, (x, y) => {
+      const e = (this.embers.contains(x as Phaser.GameObjects.GameObject) ? x : y) as Phaser.GameObjects.GameObject;
+      e.destroy();
+    });
+    this.physics.add.overlap(this.embers, this.boars, (x, y) => {
+      const [boar, ember] = pair<Boar, Phaser.Physics.Arcade.Image>(x, y, isBoar);
+      if (boar.dead || !ember.active) return;
+      const dmg = (ember.getData('power') as number) ?? 10;
+      boar.hurt(dmg, { x: ember.x, y: ember.y });
+      this.damageText(boar.x, boar.y - 20, dmg, 0xd98a2b);
+      this.burst(ember.x, ember.y, C.ambre, 14);
+      ember.destroy();
+    });
+
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, WORLD_W, WORLD_H);
+    cam.startFollow(this.hero, true, 0.15, 0.15);
+    cam.setRoundPixels(true);
+
+    // Séquence d'ouverture : cinématique courte puis réveil dans les marais.
+    bus.off(EV.DIALOGUE_END, this.onDialogueEnd, this);
+    bus.on(EV.DIALOGUE_END, this.onDialogueEnd, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => bus.off(EV.DIALOGUE_END, this.onDialogueEnd, this));
+    this.time.delayedCall(120, () => bus.emit(EV.DIALOGUE, 'scene0_atelier'));
+
+    (window as unknown as { __world: WorldScene }).__world = this;
+  }
+
+  private onDialogueEnd(id: string): void {
+    if (id === 'scene0_atelier') this.time.delayedCall(250, () => bus.emit(EV.DIALOGUE, 'scene1_reveil'));
+  }
+
+  // ---------------------------------------------------------------- Décor
+
+  private buildGround(): void {
+    this.add.rectangle(0, 0, WORLD_W, WORLD_H, C.mousse).setOrigin(0).setDepth(-1000);
+    const g = this.add.graphics().setDepth(-999);
+    const rnd = new Phaser.Math.RandomDataGenerator(['carnutes']);
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle(rnd.pick([0x34492d, 0x45603b, 0x4a3728]), 0.6);
+      g.fillRect(rnd.between(0, WORLD_W), rnd.between(0, WORLD_H), rnd.between(2, 6), rnd.between(1, 3));
+    }
+    // Chemin de terre vers l'oppidum.
+    g.fillStyle(0x6b5538, 0.8);
+    g.fillRect(100, 286, 680, 22);
+    g.fillRect(780, 270, 200, 22);
+    // Brume légère sur les marais.
+    const mist = this.add.graphics().setDepth(900).setAlpha(0.12);
+    mist.fillStyle(0xd8cbb8).fillRect(0, 0, 720, WORLD_H);
+  }
+
+  /** Mur statique visible (rectangle) avec corps physique. */
+  private wall(x: number, y: number, w: number, h: number, color: number, group = this.walls): Phaser.GameObjects.Rectangle {
+    const r = this.add.rectangle(x, y, w, h, color).setOrigin(0).setStrokeStyle(1, CONTOUR);
+    r.setDepth(y + h);
+    group.add(r);
+    return r;
+  }
+
+  private tree(x: number, y: number): void {
+    this.add.image(x, y, 'tree').setOrigin(0.5, 1).setDepth(y);
+    const trunk = this.add.rectangle(x - 5, y - 6, 10, 6, 0, 0).setOrigin(0);
+    this.walls.add(trunk);
+  }
+
+  private pond(x: number, y: number, w: number, h: number): void {
+    const r = this.wall(x, y, w, h, 0x2f4a4a);
+    r.setDepth(-500);
+    this.add.rectangle(x + 4, y + 4, w - 8, 3, 0x5f7f7a, 0.6).setOrigin(0).setDepth(-499);
+  }
+
+  private node(ingredient: string, x: number, y: number): void {
+    const sprite = this.add.image(x, y, 'mound').setDepth(-400).setAlpha(0.55);
+    this.nodes.push({ id: this.nodeSeq++, ingredient, x, y, dug: false, sprite });
+  }
+
+  private buildMarsh(): void {
+    [
+      [60, 230], [200, 150], [230, 420], [300, 110], [520, 90], [560, 250], [600, 400],
+      [470, 470], [140, 500], [40, 400], [660, 170], [690, 470], [380, 160], [330, 500]
+    ].forEach(([x, y]) => this.tree(x, y));
+    this.pond(250, 330, 110, 50);
+    this.pond(420, 360, 120, 56);
+    this.add.image(250, 250, 'menhir').setOrigin(0.5, 1).setDepth(250);
+    this.walls.add(this.add.rectangle(245, 244, 10, 6, 0, 0).setOrigin(0));
+
+    this.node('tourbe_seche', 205, 220);
+    this.node('tourbe_seche', 480, 300);
+    this.node('tourbe_seche', 610, 330);
+    this.node('gui', 150, 430);
+    this.node('gui', 640, 120);
+    this.node('tourbe_seche', 70, 60); // dans l'enclos secret
+
+    this.triggers.push({
+      rect: new Phaser.Geom.Rectangle(260, 130, 24, 380),
+      dialogue: 'tuto_endurance',
+      flag: 'tuto_endurance',
+      requires: 'reveil'
+    });
+  }
+
+  /** Enclos de haies (trou réservé à Argos), dalle et palissade qui s'ouvre. */
+  private buildSecret(): void {
+    const hedge = 0x2a3d24;
+    this.wall(166, 0, 8, 134, hedge);
+    this.wall(0, 126, 80, 8, hedge);
+    this.wall(100, 126, 74, 8, hedge);
+    // Trou dans la haie : seul Argos passe.
+    const hole = this.wall(80, 126, 20, 8, hedge, this.holes);
+    hole.setStrokeStyle(1, 0x1a1412);
+    this.add.rectangle(84, 128, 12, 5, 0x10180d).setOrigin(0).setDepth(140);
+    this.plate = this.add.image(40, 70, 'plate').setDepth(-300);
+
+    // Alcôve fermée par une palissade : la jarre de miel.
+    const pal = C.bronze;
+    this.wall(556, 440, 8, 100, pal);
+    this.wall(656, 440, 8, 100, pal);
+    this.wall(556, 436, 34, 8, pal);
+    this.wall(630, 436, 34, 8, pal);
+    this.gate = this.wall(590, 436, 40, 8, 0x5a4a32);
+    this.jar = this.add.rectangle(610, 500, 10, 12, C.ambre).setStrokeStyle(1, CONTOUR).setDepth(506);
+    this.walls.add(this.jar);
+  }
+
+  private buildBibracte(): void {
+    const pal = 0x6b5538;
+    // Palissade avec entrée à l'ouest.
+    this.wall(760, 60, 420, 8, pal);
+    this.wall(760, 472, 420, 8, pal);
+    this.wall(1172, 60, 8, 420, pal);
+    this.wall(760, 60, 8, 196, pal);
+    this.wall(760, 316, 8, 164, pal);
+    this.add.image(740, 250, 'menhir').setOrigin(0.5, 1).setDepth(250);
+    this.add.image(740, 330, 'menhir').setOrigin(0.5, 1).setDepth(330);
+
+    // Huttes rondes.
+    [[840, 140], [1000, 120], [1110, 200], [860, 420], [1100, 440]].forEach(([x, y]) => {
+      this.add.image(x, y, 'hut').setOrigin(0.5, 1).setDepth(y);
+      this.walls.add(this.add.rectangle(x - 19, y - 20, 38, 18, 0, 0).setOrigin(0));
+    });
+    // Enclume de Gobannos.
+    this.wall(1030, 336, 14, 8, 0x4a4a50);
+
+    this.addNpc('diviciacos', 'npc_druide', 920, 220);
+    this.addNpc('gobannos', 'npc_forgeron', 1060, 330);
+
+    this.triggers.push({
+      rect: new Phaser.Geom.Rectangle(770, 246, 30, 80),
+      dialogue: 'scene3_arrivee',
+      flag: 'arrivee_bibracte'
+    });
+
+    this.add
+      .text(970, 80, 'BIBRACTE-DES-BRUMES', { fontFamily: FONT, fontSize: '8px', color: '#d98a2b' })
+      .setOrigin(0.5)
+      .setDepth(80);
+  }
+
+  private addNpc(id: string, key: string, x: number, y: number): void {
+    const sprite = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(y);
+    this.walls.add(this.add.rectangle(x - 7, y - 8, 14, 8, 0, 0).setOrigin(0));
+    const hint = this.add
+      .text(x, y - 38, '...', { fontFamily: FONT, fontSize: '8px', color: '#edeae4' })
+      .setOrigin(0.5)
+      .setDepth(2000)
+      .setVisible(false);
+    this.npcs.push({ id, sprite, hint });
+  }
+
+  // ---------------------------------------------------------------- Boucle
+
+  update(_t: number, deltaMs: number): void {
+    const dt = Math.min(deltaMs / 1000, 0.05);
+    if (this.registry.get('frozen')) {
+      this.hero.setVelocity(0, 0);
+      this.dog.setVelocity(0, 0);
+      return;
+    }
+
+    if (controls.justDown('swap')) this.swapControl();
+
+    this.handleInteraction();
+
+    const lead = this.active;
+    this.hero.tick(dt, this.hero.controlled ? null : lead);
+    this.dog.tick(dt, this.dog.controlled ? null : lead);
+    this.boars.forEach((b) => b.tick(dt, [this.hero, this.dog]));
+    this.boars = this.boars.filter((b) => !b.dead || b.active);
+
+    this.checkTriggers();
+    this.checkPlate();
+    this.checkKo(dt);
+    this.registry.set('smelling', this.dog.smelling);
+  }
+
+  /** Bascule Tab : contrôle direct du compagnon (ou retour au héros). */
+  swapControl(): void {
+    if (this.other.ko) {
+      bus.emit(EV.NOTIFY, `${this.other.displayName} est à terre.`);
+      return;
+    }
+    this.hero.controlled = !this.hero.controlled;
+    this.dog.controlled = !this.dog.controlled;
+    this.hero.trail = [];
+    this.dog.trail = [];
+    this.hero.attackState = 'idle';
+    this.hero.chargeLevel = 0;
+    this.cameras.main.startFollow(this.active, true, 0.15, 0.15);
+    bus.emit(EV.CONTROL, this.active.displayName);
+  }
+
+  private handleInteraction(): void {
+    const me = this.active.feet;
+    const pressed = controls.justDown('interact') || controls.justDown('attack');
+    let near: Npc | null = null;
+    for (const n of this.npcs) {
+      const d = Math.hypot(n.sprite.x - me.x, n.sprite.y - me.y);
+      const close = d < 28;
+      n.hint.setVisible(close && this.hero.controlled);
+      if (close) near = n;
+    }
+    if (pressed && near) {
+      controls.consume('attack');
+      controls.consume('interact');
+      if (!this.hero.controlled) {
+        this.bark(this.dog, 'Wouf ?');
+        return;
+      }
+      const rules = DIALOGUES.npcs[near.id] ?? [];
+      const rule = rules.find((r) => GameState.test(r.if));
+      if (rule) bus.emit(EV.DIALOGUE, rule.dialogue);
+      return;
+    }
+    // Jarre de l'alcôve.
+    if (pressed && Math.hypot(this.jar.x - me.x, this.jar.y - me.y) < 22) {
+      controls.consume('attack');
+      if (!GameState.has('cache_miel')) {
+        bus.emit(EV.DIALOGUE, 'cache_miel');
+        this.jar.setFillStyle(0x5a4a32);
+      }
+    }
+  }
+
+  private checkTriggers(): void {
+    const me = this.active.feet;
+    for (const t of this.triggers) {
+      if (GameState.has(t.flag) || !GameState.test(t.requires)) continue;
+      if (t.rect.contains(me.x, me.y)) {
+        GameState.setFlag(t.flag);
+        bus.emit(EV.DIALOGUE, t.dialogue);
+        return;
+      }
+    }
+  }
+
+  private checkPlate(): void {
+    if (!this.gate) return;
+    const f = this.dog.feet;
+    if (Math.abs(f.x - this.plate.x) < 9 && Math.abs(f.y - this.plate.y) < 9) {
+      this.plate.setTint(0xd98a2b);
+      const gate = this.gate;
+      this.gate = null;
+      this.walls.remove(gate, true, true);
+      this.burst(610, 440, C.bronze, 16);
+      GameState.setFlag('dalle');
+      bus.emit(EV.DIALOGUE, 'dalle_ouverte');
+    }
+  }
+
+  private checkKo(dt: number): void {
+    if (this.active.ko && !this.other.ko) {
+      this.swapControl();
+      bus.emit(EV.NOTIFY, `${this.other.displayName} est à terre !`);
+    }
+    if (this.hero.ko && this.dog.ko) {
+      this.koTimer += dt;
+      if (this.koTimer > 1.5) {
+        this.koTimer = 0;
+        this.hero.revive();
+        this.dog.revive();
+        this.hero.setPosition(START.x, START.y);
+        this.dog.setPosition(START.x - 30, START.y + 8);
+        if (!this.hero.controlled) this.swapControl();
+        this.cameras.main.flash(300, 237, 234, 228);
+        bus.emit(EV.NOTIFY, 'Léo et Argos reprennent des forces.');
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- WorldApi
+
+  nearestEnemy(from: Point, radius: number): Boar | null {
+    let best: Boar | null = null;
+    let bestD = radius;
+    for (const b of this.boars) {
+      if (b.dead) continue;
+      const d = Math.hypot(b.feet.x - from.x, b.feet.y - from.y);
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  nearestNode(from: Point, radius: number): ScentNode | null {
+    let best: ScentNode | null = null;
+    let bestD = radius;
+    for (const n of this.nodes) {
+      if (n.dug) continue;
+      const d = Math.hypot(n.x - from.x, n.y - from.y);
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  digNode(node: ScentNode, by: Character): void {
+    if (node.dug) return;
+    node.dug = true;
+    node.sprite.setTint(0x2e2219).setAlpha(1);
+    GameState.addIngredient(node.ingredient, 1);
+    this.burst(node.x, node.y, 0x4a3728, 10);
+    this.bark(by, `+1 ${INGREDIENTS[node.ingredient]?.name ?? node.ingredient}`);
+    if (!GameState.has('tuto_pistage')) {
+      GameState.setFlag('tuto_pistage');
+      this.time.delayedCall(500, () => bus.emit(EV.DIALOGUE, 'tuto_pistage'));
+    }
+  }
+
+  meleeHit(by: Character, center: Point, radius: number, damage: number, special: boolean): void {
+    const g = this.add.graphics().setDepth(by.depth + 1);
+    const color = special ? C.ambre : by === this.dog ? 0xedeae4 : 0xd8cbb8;
+    g.lineStyle(special ? 2 : 1, color, 0.9).strokeCircle(center.x, center.y, radius);
+    if (special) g.fillStyle(C.ambre, 0.2).fillCircle(center.x, center.y, radius);
+    this.tweens.add({ targets: g, alpha: 0, duration: special ? 320 : 160, onComplete: () => g.destroy() });
+
+    for (const b of this.boars) {
+      if (b.dead) continue;
+      const f = b.feet;
+      if (Math.hypot(f.x - center.x, f.y - 4 - center.y) <= radius + 7) {
+        const dmg = Math.max(1, Math.round(damage));
+        b.hurt(dmg, by.feet);
+        this.damageText(b.x, b.y - 20, dmg, special ? 0xd98a2b : 0xedeae4);
+      }
+    }
+  }
+
+  bark(by: Character, text: string): void {
+    const t = this.add
+      .text(by.x, by.y - by.displayHeight - 2, text, { fontFamily: FONT, fontSize: '8px', color: '#edeae4' })
+      .setOrigin(0.5, 1)
+      .setDepth(3000)
+      .setStroke('#1a1412', 3);
+    this.tweens.add({ targets: t, y: t.y - 10, alpha: 0, delay: 500, duration: 500, onComplete: () => t.destroy() });
+  }
+
+  // ---------------------------------------------------------------- Alchimie et objets (appelés par le RingMenu)
+
+  castFormula(id: string): boolean {
+    const f = FORMULAS[id];
+    if (!f) return false;
+    if (!GameState.spend(id)) {
+      bus.emit(EV.NOTIFY, 'Ingrédients manquants.');
+      return false;
+    }
+    const power = GameState.formulaPower(id);
+    const caster = this.hero.ko ? this.dog : this.hero;
+    const from = caster.feet;
+    this.bark(caster, f.name);
+
+    if (f.type === 'projectile') {
+      const foe = this.nearestEnemy(from, 220);
+      let dx = caster.facing.x;
+      let dy = caster.facing.y;
+      if (foe) {
+        const l = Math.hypot(foe.feet.x - from.x, foe.feet.y - from.y) || 1;
+        dx = (foe.feet.x - from.x) / l;
+        dy = (foe.feet.y - from.y) / l;
+      }
+      const ember = this.embers.create(from.x, from.y - 10, 'ember') as Phaser.Physics.Arcade.Image;
+      ember.setData('power', Math.round(power));
+      ember.setDepth(2500);
+      (ember.body as Phaser.Physics.Arcade.Body).setCircle(4);
+      ember.setVelocity(dx * (f.speed ?? 180), dy * (f.speed ?? 180));
+      this.time.delayedCall(1600, () => ember.active && ember.destroy());
+    } else if (f.type === 'soin') {
+      [this.hero, this.dog].forEach((c) => {
+        c.heal(power);
+        this.burst(c.x, c.y - 10, 0x9fbf6a, 12);
+        this.damageText(c.x, c.y - 30, Math.round(power), 0x9fbf6a, '+');
+      });
+    } else if (f.type === 'zone') {
+      const foe = this.nearestEnemy(from, 160);
+      const cx = foe ? foe.feet.x : from.x;
+      const cy = foe ? foe.feet.y : from.y;
+      const r = f.radius ?? 50;
+      const g = this.add.graphics().setDepth(2400);
+      g.fillStyle(0x6b5538, 0.5).fillCircle(cx, cy, r);
+      this.tweens.add({ targets: g, alpha: 0, duration: 900, onComplete: () => g.destroy() });
+      this.boars.forEach((b) => {
+        if (!b.dead && Math.hypot(b.feet.x - cx, b.feet.y - cy) <= r) {
+          b.hurt(power, { x: cx, y: cy });
+          this.damageText(b.x, b.y - 20, Math.round(power), 0xd98a2b);
+        }
+      });
+    }
+    return true;
+  }
+
+  useItem(id: string): boolean {
+    const it = ITEMS[id];
+    if (!it?.heal) return false;
+    const target = this.active;
+    if (target.hp >= target.maxHp) {
+      bus.emit(EV.NOTIFY, `${target.displayName} n'en a pas besoin.`);
+      return false;
+    }
+    if (!GameState.useItem(id)) return false;
+    target.heal(it.heal);
+    this.damageText(target.x, target.y - 30, it.heal, 0x9fbf6a, '+');
+    return true;
+  }
+
+  // ---------------------------------------------------------------- Effets
+
+  private damageText(x: number, y: number, n: number, color: number, prefix = ''): void {
+    const t = this.add
+      .text(x, y, `${prefix}${Math.round(n)}`, {
+        fontFamily: FONT,
+        fontSize: '8px',
+        color: `#${color.toString(16).padStart(6, '0')}`
+      })
+      .setOrigin(0.5)
+      .setDepth(3000)
+      .setStroke('#1a1412', 3);
+    this.tweens.add({ targets: t, y: y - 14, alpha: 0, duration: 650, onComplete: () => t.destroy() });
+  }
+
+  private burst(x: number, y: number, color: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const p = this.add.rectangle(x, y, 2, 2, color).setDepth(2600);
+      const a = Math.random() * Math.PI * 2;
+      const d = 6 + Math.random() * 14;
+      this.tweens.add({
+        targets: p,
+        x: x + Math.cos(a) * d,
+        y: y + Math.sin(a) * d,
+        alpha: 0,
+        duration: 300 + Math.random() * 200,
+        onComplete: () => p.destroy()
+      });
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "braise_taranis": {
+    "name": "Braise de Taranis",
+    "act": 1,
+    "type": "projectile",
+    "element": "feu",
+    "ingredients": ["tourbe_seche", "resine_pin"],
+    "power": 14,
+    "speed": 180,
+    "description": "Trait de feu. Interrompt la régénération de Cernunnos d'Écorce."
+  },
+  "baume_gui": {
+    "name": "Baume de gui",
+    "act": 1,
+    "type": "soin",
+    "element": "vie",
+    "ingredients": ["gui", "cire_abeille"],
+    "power": 18,
+    "description": "Soigne Léo et Argos."
+  },
+  "fumee_tourbe": {
+    "name": "Fumée de tourbe",
+    "act": 1,
+    "type": "zone",
+    "element": "terre",
+    "ingredients": ["tourbe_seche", "cire_abeille"],
+    "power": 6,
+    "radius": 56,
+    "description": "Nuage âcre : blesse et ralentit les bêtes alentour."
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "miel_carnutes": { "name": "Miel des Carnutes", "heal": 20, "description": "Rend 20 PV au personnage actif." },
+  "mortier": { "name": "Mortier d'alchimie", "key": true, "description": "Don de Diviciacos. Permet de combiner deux ingrédients." }
+}
