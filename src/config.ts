@@ -1,5 +1,5 @@
-/** Constantes globales du prototype. */
-export const VERSION = '0.1.0';
+/** Constantes globales du jeu. */
+export const VERSION = '1.0.0';
 export const GAME_W = 480;
 export const GAME_H = 270;
 export const PORTAIL_URL = 'https://salle-de-jeux-louis.vercel.app';

@@ -1,0 +1,16 @@
+{
+  "name": "Secret of Latinus",
+  "short_name": "Latinus",
+  "description": "Action-RPG 16-bit en vue de dessus, simili de Secret of Evermore : un restaurateur d'art et son chien dans la mémoire d'une sphère armillaire.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#1a1412",
+  "theme_color": "#1a1412",
+  "lang": "fr",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

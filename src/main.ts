@@ -60,6 +60,27 @@ function demarrer(): void {
     }
   });
 
+  // Bouton plein écran (même effet que la touche F) ; le focus revient au jeu pour ne pas capter Espace.
+  document.getElementById('plein-ecran')?.addEventListener('click', (e) => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.();
+    (e.currentTarget as HTMLElement).blur();
+  });
+
+  // Le bouton n'apparaît que quelques secondes quand la souris bouge (il ne masque pas l'interface du jeu).
+  const boutonPlein = document.getElementById('plein-ecran');
+  let minuteurBouton = 0;
+  window.addEventListener('mousemove', () => {
+    boutonPlein?.classList.add('visible');
+    window.clearTimeout(minuteurBouton);
+    minuteurBouton = window.setTimeout(() => boutonPlein?.classList.remove('visible'), 2500);
+  });
+
+  // Installation hors ligne (PWA) : service worker réseau d'abord, en production seulement.
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    window.addEventListener('load', () => void navigator.serviceWorker.register('sw.js').catch(() => undefined));
+  }
+
   // Menu commun de la salle de jeux (pause, volumes, difficulté, commandes, retour au titre).
   const enJeu = () => game.scene.isActive('UIScene') && game.scene.isActive('WorldScene') || game.scene.isPaused('WorldScene');
   const ui = () => (game.scene.isActive('UIScene') ? (game.scene.getScene('UIScene') as UIScene) : null);

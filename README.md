@@ -1,16 +1,22 @@
-# Secret of Latinus - prototype
+# Secret of Latinus
 
-Action-RPG 16-bit en vue de dessus, simili de **Secret of Evermore** (SNES, 1995). Un jeune restaurateur d'art, Léo, et son chien Argos sont projetés dans la mémoire d'une sphère armillaire d'orichalque et remontent quatre strates de l'Europe antique, d'Occident en Orient.
+**Jouer en ligne : à venir (le lien est ajouté dès la mise en ligne).**
 
-Titre de travail. Version 0.1.0 : prototype géométrique (étapes 1 et 2 de la feuille de route du GDD, `docs/evermore_antiquity_gdd.md`). Jouer en ligne : à venir.
+Action-RPG 16-bit en vue de dessus, **simili de Secret of Evermore** (Super Nintendo, 1995). Léo, jeune restaurateur d'art, et son chien Argos sont projetés dans la mémoire d'une sphère armillaire d'orichalque et remontent quatre strates de l'Europe antique, d'Occident en Orient. L'acte I (marais des Carnutes et Bibracte-des-Brumes) est jouable.
+
+Jeu **solo** : on dirige Léo, et Argos, le chien, est le compagnon piloté par l'ordinateur ; la touche Tab donne la main à Argos (trou de haie, dalle de pression, morsure, pistage). Il n'y a pas de mode deux joueurs.
+
+Version 1.0.0. Clavier ou manette (Steam Deck compris), plein écran avec F, installable comme application (PWA). Fait avec Vite, TypeScript et Phaser 3.90, en 480 x 270 pixels natifs avec zoom entier (rendu net, sans flou). Tout le graphisme et tout le son sont produits par du code : aucun fichier image ou audio n'est nécessaire pour jouer.
 
 ## Principe
 
-- **Duo héros / compagnon** : Argos suit Léo à 40 px (suivi par la traîne du meneur). Tab donne la main à Argos : trou de haie, dalle de pression, morsure.
+- **Duo héros / compagnon** : Argos suit Léo à 40 px (suivi par la traîne du meneur).
 - **Jauge d'endurance** : chaque coup la vide ; frapper avant 100 % ne porte qu'une fraction du coup. À 100 %, maintenir la touche charge une attaque spéciale (niveau 1 à 4 selon l'arme).
 - **Pistage** : quand Argos flaire un ingrédient enfoui (icône FLAIR), il court, aboie et le déterre.
 - **Alchimie sans mana** : chaque formule consomme une paire d'ingrédients, gagne 10 xp par lancer, un niveau tous les 100 xp, +15 % de puissance par niveau.
 - **Menu en anneau** : quatre sous-anneaux (Armes, Alchimie, Objets, Comportement d'Argos), le monde en pause.
+- **Sauvegarde automatique** à chaque jalon (réveil, arrivée à Bibracte, rencontre de Diviciacos, dalle, cache de miel, épée forgée) ; « Continuer » depuis l'écran-titre. La partie est stockée dans le navigateur (`latinus_sauvegarde`).
+- **Difficulté** (menu commun de la salle de jeux) : facile (dégâts subis x 0,6, bêtes à 70 % de résistance), normal, difficile (dégâts subis x 1,5, bêtes à 140 %).
 
 ## Commandes
 
@@ -23,10 +29,10 @@ Titre de travail. Version 0.1.0 : prototype géométrique (étapes 1 et 2 de la 
 | Menu en anneau | Entrée | Y |
 | Anneau : tourner / changer d'anneau | Gauche-droite / haut-bas | Croix ou stick |
 | Valider / fermer | Espace / Échap ou Entrée | A / B ou Y |
-| Pause | Échap | Start |
+| Pause (menu commun : volumes, difficulté, commandes) | Échap | Start |
 | Plein écran | F | - |
 
-Le clavier est lu par position physique : ZQSD sur AZERTY correspond à WASD sur QWERTY. La manette retenue est la première réellement branchée (Steam Deck).
+Le clavier est lu par position physique : ZQSD sur AZERTY correspond à WASD sur QWERTY. La manette retenue est la première réellement branchée.
 
 ## Lancement local
 
@@ -37,41 +43,82 @@ npm run build      # vérification TypeScript puis dist/
 npm run preview    # sert dist/ sur http://localhost:4173
 ```
 
+## Contrôles automatisés
+
+Tous les tests tournent dans un Chromium invisible et muet (Playwright, `--mute-audio`) : rien ne s'ouvre, aucun son n'est émis.
+
+```bash
+npm run build
+node tests/nettete.mjs                 # zoom entier, texte à 3 couleurs, 8 combinaisons de taille et de densité
+node tests/parcours.mjs                # titre, options, clavier, manette simulée, souris, sauvegarde, pause, difficulté
+node tests/audio_regles.mjs            # règles de volume : geste initial, dialogue, pause, perte du focus
+node tools/verifier_audio.mjs          # rendu hors ligne de chaque thème (silence, NaN, pic, boucle) + WAV dans tmp-audio/
+node tests/vues.mjs tmp-captures/v     # captures d'écran de référence
+```
+
 ## Structure
 
 ```
 index.html                  page unique, version affichée en bas à droite
+socle.js                    menu commun de la salle de jeux (copie de ~/Projets/jeux/socle.js, à ne pas modifier ici)
+manifest.webmanifest, sw.js, icons/   installation (PWA), service worker réseau d'abord
 vite.config.ts, tsconfig.json, vercel.json
 docs/evermore_antiquity_gdd.md   GDD d'origine
-public/assets/              tilesets, sprites, portraits, maps (Tiled) - étape 3
+docs/prompts_actifs.md           prompts Gemini pour remplacer les dessins par code par de vrais PNG
+public/assets/manifest.json      portraits, sprites et thèmes audio optionnels qui remplacent le code
+public/assets/fonts/             police bitmap générée (tools/make_font.mjs)
 src/
-  main.ts                   jeu Phaser 480x270, zoom entier, plein écran
-  config.ts                 version, palettes des quatre univers, police
+  main.ts                   jeu Phaser 480x270, zoom entier, plein écran, branchement du menu commun
+  config.ts                 version, palettes des quatre univers
+  art/                      tout le dessin par code : sprites, portraits, tuiles, interface, titre, sphère armillaire
+  audio/synth.ts            voix, séquenceur et bruitages WebAudio ; audio/Musique.ts : moteur, volumes, thèmes
+  data/                     alchemy, dialogues, ingredients, items, weapons, music (partitions) en JSON
   input/Controls.ts         clavier + manette unifiés
-  scenes/BootScene.ts       textures géométriques provisoires
-  scenes/WorldScene.ts      marais des Carnutes et Bibracte-des-Brumes (tracé provisoire)
-  scenes/UIScene.ts         HUD, notifications, pause provisoire
-  entities/Character.ts     base commune (jauge, dégâts, suivi par traîne)
-  entities/Hero.ts          Léo : attaques et charge
-  entities/Companion.ts     Argos : suivi, comportements, pistage
-  entities/Boar.ts          sanglier de tutoriel
-  systems/GameState.ts      inventaire, armes, formules, drapeaux, bus d'événements
-  systems/DialogueSystem.ts texte progressif, portraits, choix, événements
-  systems/data.ts           types des données
-  ui/RingMenu.ts            menu en anneau
-  data/                     weapons, alchemy, ingredients, items, dialogues (JSON)
+  scenes/                   BootScene, TitleScene (titre, options, commandes, crédits), WorldScene, UIScene
+  entities/                 Character, Hero (Léo), Companion (Argos), Boar (sanglier)
+  systems/                  GameState, DialogueSystem, Save, Settings, Salle (pont vers socle.js), data
+  ui/                       Text (police bitmap), Pixel, RingMenu
+tests/, tools/              contrôles automatisés et générateurs (police, partitions)
 ```
 
-## Déploiement
+## Écrire un dialogue (`src/data/dialogues.json`)
 
-Vercel : import du dépôt, aucun réglage (`vercel.json` fixe `npm run build` et `dist/`). Chaque poussée sur `main` redéploie.
+Le fichier a trois blocs : `speakers`, `npcs` et `dialogues`.
 
-## Pistes d'évolution
+```json
+{
+  "speakers": {
+    "leo": { "name": "Léo", "color": "#d98a2b", "portrait": "#c47a3a" }
+  },
+  "npcs": {
+    "diviciacos": [
+      { "if": "!met_diviciacos", "dialogue": "diviciacos_rencontre" },
+      { "dialogue": "diviciacos_repete" }
+    ]
+  },
+  "dialogues": {
+    "diviciacos_rencontre": {
+      "mood": "atelier",
+      "lines": [
+        { "speaker": "diviciacos", "text": "Un étranger aux habits étranges.", "events": [{ "type": "set_flag", "flag": "met_diviciacos" }] },
+        { "speaker": "leo", "text": "Vous savez ce qui m'arrive ?", "choice": {
+          "options": [
+            { "label": "Aidez-moi à rentrer.", "next": "diviciacos_aide" },
+            { "label": "Je n'ai besoin de personne." }
+          ]
+        } }
+      ]
+    }
+  }
+}
+```
 
-- Étape 3 : cartes Tiled `act1_marsh.json` et `act1_village.json`, spritesheets celtiques, Feu follet, boss Cernunnos d'Écorce (régénération coupée par la Braise de Taranis).
-- Étape 4 : actes II à IV (Rome, Grèce, Orient), métamorphose d'Argos à chaque acte (Molosse d'Épire, Lévrier laconien, Guépard paré d'or).
-- Salle de jeux : menu Pause commun (`socle.js`), PWA hors ligne, photos du portail.
+- `speakers` : nom affiché, couleur du nom, et couleur de repli du portrait (le portrait `portrait_<id>` dessiné par code ou fourni en PNG est utilisé en priorité).
+- `npcs` : pour chaque personnage parlant, la première règle dont la condition `if` est vraie gagne ; `!drapeau` signifie « drapeau non posé ». Sans `if`, la règle est la règle par défaut.
+- `dialogues` : une suite de `lines` ; `mood` facultatif (`atelier` affiche la sphère armillaire derrière le dialogue) ; `next` sur une réplique enchaîne sur un autre dialogue.
+- `events` d'une réplique ou d'une option de choix : `give_item`, `give_ingredient`, `give_weapon`, `learn_formula`, `set_flag`, `notify`, `flash`.
+- Un drapeau cité dans `src/systems/Save.ts` (`JALONS`) déclenche une sauvegarde automatique à la fin du dialogue.
 
 ## Licence
 
-MIT - Louis Rouanet, [arx-systema.fr](https://arx-systema.fr).
+MIT, voir `LICENSE`. © 2026 Louis Rouanet (arx-systema.fr).

@@ -1,9 +1,9 @@
 {
   "name": "secret-of-latinus",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
-  "description": "Action-RPG 16-bit en vue de dessus (simili de Secret of Evermore) - prototype géométrique",
+  "description": "Action-RPG 16-bit en vue de dessus (simili de Secret of Evermore)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
