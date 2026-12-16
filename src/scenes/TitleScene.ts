@@ -9,7 +9,7 @@ import { armillary } from '../art/armillary';
 import { buildTitleBackground } from '../art/titre';
 import { panel } from '../art/ui';
 import { GAME_H, GAME_W, VERSION } from '../config';
-import { controls } from '../input/Controls';
+import { controls, duo } from '../input/Controls';
 import { Musique } from '../audio/Musique';
 import { Salle, NIVEAUX } from '../systems/Salle';
 import { Save } from '../systems/Save';
@@ -33,14 +33,16 @@ const NOM_VITESSES: Record<VitesseTexte, string> = { lent: 'Lent', normal: 'Norm
 const NOM_AFFICHAGE: Record<Affichage, string> = { net: 'Net (pixels entiers)', plein: 'Plein cadre' };
 
 export const COMMANDES: Array<[string, string, string]> = [
-  ['Se déplacer', 'ZQSD / flèches', 'Stick G / croix'],
-  ['Frapper (maintenir : charger)', 'Espace ou J', 'A'],
-  ['Parler, creuser, valider', 'E ou Espace', 'A'],
-  ['Passer de Léo à Argos', 'Tab', 'Select ou LB'],
+  ['Se déplacer', 'ZQSD / flèches', 'Stick, croix'],
+  ['Frapper, charger', 'Espace ou J', 'A'],
+  ['Parler, creuser', 'E ou Espace', 'A'],
+  ['Léo ou Argos', 'Tab', 'Select, LB'],
   ['Menu en anneau', 'Entrée', 'Y'],
   ['Retour, annuler', 'Retour arrière', 'B'],
   ['Pause et réglages', 'Échap', 'Start'],
   ['Plein écran', 'F', ''],
+  ['J2 (Argos) : marcher', 'Flèches', '2e manette'],
+  ['J2 : mordre, creuser', 'Maj dr., !', '2e : A'],
 ];
 
 export class TitleScene extends Phaser.Scene {
@@ -125,7 +127,7 @@ export class TitleScene extends Phaser.Scene {
       this.placerRangees(150, 13, GAME_W / 2 - 56);
     } else if (page === 'options') {
       this.heading.setText('OPTIONS');
-      this.cadre = panel(this, 20, 28, GAME_W - 40, 160, 0.9);
+      this.cadre = panel(this, 20, 28, GAME_W - 40, 172, 0.9);
       this.cadre.forEach((o) => (o as Phaser.GameObjects.Components.Depth & Phaser.GameObjects.GameObject).setDepth?.(15));
       this.placerRangees(40, 13, 40);
     } else if (page === 'commandes') {
@@ -163,7 +165,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private tableauCommandes(): string {
-    const largeurA = 28;
+    const largeurA = 23;
     const largeurB = 15;
     const pad = (s: string, n: number) => (s + ' '.repeat(n)).slice(0, n);
     const lignes = [`${pad('Action', largeurA)}${pad('Clavier', largeurB)}Manette`, ''];
@@ -258,6 +260,11 @@ export class TitleScene extends Phaser.Scene {
           return `Dégâts subis x${n.subis}, résistance des bêtes x${n.vieBetes}. Valider : menu commun.`;
         },
         press: menuCommun
+      },
+      {
+        label: () => `Joueurs            < ${duo.actif ? '2 (Argos)' : '1'} >`,
+        aide: () => 'À deux, le second joueur dirige Argos : 2e manette, ou flèches (Léo passe alors sur ZQSD).',
+        change: () => (duo.actif = !duo.actif)
       },
       {
         label: () => 'Réinitialiser les options',

@@ -1,12 +1,12 @@
 /**
  * Argos : suit le héros à 40 px, combat selon le comportement choisi
  * (Agressif, Défensif, Pistage) et déterre les ingrédients qu'il flaire.
- * Dirigé au clavier ou à la manette après la bascule (Tab).
+ * Dirigé au clavier ou à la manette après la bascule (Tab), ou par le second joueur à deux.
  */
 import Phaser from 'phaser';
 import { Character } from './Character';
 import type { ScentNode, WorldApi } from './types';
-import { controls } from '../input/Controls';
+import { controls, controls2, duo } from '../input/Controls';
 import { GameState } from '../systems/GameState';
 
 type DogState = 'follow' | 'track' | 'dig' | 'fight';
@@ -52,13 +52,15 @@ export class Companion extends Character {
 
   private playerControl(dt: number): void {
     this.dogState = 'follow';
-    const m = controls.move();
+    const entree = duo.actif ? controls2 : controls;
+    const m = entree.move();
     if (m.x || m.y) this.walk(m.x, m.y);
     else this.halt();
-    if (controls.justDown('attack')) this.bite();
+    if (entree.justDown('attack')) this.bite();
     // Creuser soi-même : rester sur un monticule et appuyer sur E (ou A).
     const here = this.world.nearestNode(this.feet, 14);
-    if (here && controls.isDown('interact')) {
+    // À deux, A sert aussi à mordre : le maintenir sur un monticule creuse, comme en solo.
+    if (here && entree.isDown('interact')) {
       this.digT += dt;
       this.halt();
       if (this.digT >= DIG_TIME) {

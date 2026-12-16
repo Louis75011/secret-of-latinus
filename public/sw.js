@@ -3,7 +3,7 @@
  * Réseau d'abord : la version en ligne est toujours préférée, chaque réponse reçue est copiée dans le cache,
  * et c'est ce cache qui sert hors connexion. Pour forcer le nettoyage de l'ancien cache, changer VERSION.
  */
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.2.0';
 const CACHE = `secret-of-latinus-${VERSION}`;
 
 self.addEventListener('install', (event) => {

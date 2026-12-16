@@ -9,7 +9,7 @@ import { Companion } from '../entities/Companion';
 import { Boar } from '../entities/Boar';
 import type { Character, Point } from '../entities/Character';
 import type { ScentNode, WorldApi } from '../entities/types';
-import { controls } from '../input/Controls';
+import { argosSansCommande, controls, duo } from '../input/Controls';
 import { bus, EV, GameState } from '../systems/GameState';
 import { DIALOGUES, FORMULAS, INGREDIENTS, ITEMS } from '../systems/data';
 import { PALETTES, GAME_H, GAME_W } from '../config';
@@ -35,6 +35,10 @@ const PATHS = [
   { x: 780, y: 270, w: 200, h: 22 }
 ];
 const VILLAGE = { x: 760, y: 60, w: 420, h: 420 };
+/** À deux : écart maximal entre Léo et Argos, pour que les deux restent à l'écran. */
+const LAISSE = { x: 420, y: 190 };
+/** À deux : un joueur à terre se relève seul après ce délai (secondes). */
+const RELEVE = 8;
 
 type Mur = 'haie' | 'pal' | 'palb' | 'porte' | 'fer';
 
@@ -70,6 +74,10 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   private triggers: Trigger[] = [];
   private embers!: Phaser.Physics.Arcade.Group;
   private koTimer = 0;
+  private releve = 0;
+  private duoApplique = false;
+  /** Point suivi par la caméra à deux. */
+  private milieu = { x: 0, y: 0 };
   private nodeSeq = 0;
   private continuer = false;
   /** Tous les sangliers de la carte, dans l'ordre de création (la liste `boars` perd les vaincus). */
@@ -168,6 +176,8 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     bus.off(EV.DIALOGUE_END, this.onDialogueEnd, this);
     bus.on(EV.DIALOGUE_END, this.onDialogueEnd, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => bus.off(EV.DIALOGUE_END, this.onDialogueEnd, this));
+    this.duoApplique = false;
+    this.releve = 0;
     if (sauvegarde) this.restaurer(sauvegarde);
     else {
       this.ouverture = true;
@@ -404,7 +414,11 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
       return;
     }
 
-    if (controls.justDown('swap')) this.swapControl();
+    if (duo.actif !== this.duoApplique) this.appliquerDuo();
+    if (controls.justDown('swap')) {
+      if (duo.actif) bus.emit(EV.NOTIFY, 'À deux, chacun garde son personnage.');
+      else this.swapControl();
+    }
 
     this.handleInteraction();
 
@@ -413,6 +427,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
     this.dog.tick(dt, this.dog.controlled ? null : lead);
     this.boars.forEach((b) => b.tick(dt, [this.hero, this.dog]));
     this.boars = this.boars.filter((b) => !b.dead || b.active);
+    if (duo.actif) this.tenirEnsemble();
 
     this.checkTriggers();
     this.checkPlate();
@@ -439,6 +454,47 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   /** Secousse d'écran brève, seulement si le joueur ne l'a pas coupée. */
   shake(intensity = 0.004, ms = 90): void {
     if (Settings.secousses) this.cameras.main.shake(ms, intensity);
+  }
+
+  /** Passe de un à deux joueurs, ou l'inverse : Léo reste au joueur 1. */
+  private appliquerDuo(): void {
+    this.duoApplique = duo.actif;
+    if (!this.hero.controlled) this.swapControl();
+    this.dog.controlled = duo.actif;
+    this.hero.trail = [];
+    this.dog.trail = [];
+    this.releve = 0;
+    const cam = this.cameras.main;
+    if (duo.actif) {
+      this.milieu = { x: this.hero.x, y: this.hero.y };
+      cam.startFollow(this.milieu, true, 0.15, 0.15);
+      // Argos resté loin derrière : il rejoint Léo.
+      if (Math.abs(this.dog.x - this.hero.x) > LAISSE.x || Math.abs(this.dog.y - this.hero.y) > LAISSE.y) {
+        this.dog.setPosition(this.hero.x, this.hero.y);
+      }
+      bus.emit(EV.NOTIFY, argosSansCommande() ? 'Branchez une seconde manette pour Argos.' : 'Deux joueurs : Argos est au joueur 2.');
+    } else {
+      cam.startFollow(this.hero, true, 0.15, 0.15);
+      bus.emit(EV.NOTIFY, "Argos repasse à l'ordinateur.");
+    }
+  }
+
+  /** À deux : caméra entre les deux personnages, et aucun ne sort de l'écran. */
+  private tenirEnsemble(): void {
+    const h = this.hero;
+    const d = this.dog;
+    const vivants: Character[] = [h, d].filter((c) => !c.ko);
+    const vus = vivants.length ? vivants : [h, d];
+    this.milieu.x = vus.reduce((s, c) => s + c.x, 0) / vus.length;
+    this.milieu.y = vus.reduce((s, c) => s + c.y, 0) / vus.length;
+    if (vivants.length < 2) return;
+    for (const [c, o] of [[h, d], [d, h]] as [Character, Character][]) {
+      const v = c.arcadeBody.velocity;
+      const dx = c.x - o.x;
+      const dy = c.y - o.y;
+      if (Math.abs(dx) >= LAISSE.x && v.x * dx > 0) c.setVelocityX(0);
+      if (Math.abs(dy) >= LAISSE.y && v.y * dy > 0) c.setVelocityY(0);
+    }
   }
 
   /** Bascule Tab : contrôle direct du compagnon (ou retour au héros). */
@@ -516,7 +572,20 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   }
 
   private checkKo(dt: number): void {
-    if (this.active.ko && !this.other.ko) {
+    if (duo.actif && this.hero.ko !== this.dog.ko) {
+      // À deux, celui qui tombe n'attend pas la chute de l'autre : il se relève près de son compagnon.
+      this.releve += dt;
+      if (this.releve >= RELEVE) {
+        const [tombe, debout] = this.hero.ko ? [this.hero, this.dog] : [this.dog, this.hero];
+        tombe.revive();
+        tombe.hp = Math.ceil(tombe.maxHp / 2);
+        tombe.invuln = 1.5;
+        tombe.setPosition(debout.x, debout.y);
+        this.releve = 0;
+        bus.emit(EV.NOTIFY, `${tombe.displayName} se relève.`);
+      }
+    } else this.releve = 0;
+    if (!duo.actif && this.active.ko && !this.other.ko) {
       this.swapControl();
       bus.emit(EV.NOTIFY, `${this.other.displayName} est à terre !`);
     }
@@ -529,6 +598,7 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
         this.hero.setPosition(START.x, START.y);
         this.dog.setPosition(START.x - 30, START.y + 8);
         if (!this.hero.controlled) this.swapControl();
+        this.releve = 0;
         this.cameras.main.flash(300, 237, 234, 228);
         bus.emit(EV.NOTIFY, 'Léo et Argos reprennent des forces.');
       }
@@ -661,7 +731,11 @@ export class WorldScene extends Phaser.Scene implements WorldApi {
   useItem(id: string): boolean {
     const it = ITEMS[id];
     if (!it?.heal) return false;
-    const target = this.active;
+    // À deux, la potion va au plus blessé des deux encore debout.
+    const debout: Character[] = [this.hero, this.dog].filter((c) => !c.ko);
+    const target = duo.actif
+      ? (debout.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] ?? this.hero)
+      : this.active;
     if (target.hp >= target.maxHp) {
       bus.emit(EV.NOTIFY, `${target.displayName} n'en a pas besoin.`);
       return false;

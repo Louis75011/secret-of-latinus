@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 import { panel } from '../art/ui';
 import { CONTOUR, GAME_H, GAME_W, PALETTES } from '../config';
 import { txt, type PixelText } from '../ui/Text';
-import { controls } from '../input/Controls';
+import { controls, duo } from '../input/Controls';
 import { DialogueSystem } from '../systems/DialogueSystem';
 import { bus, EV, GameState } from '../systems/GameState';
 import { WEAPONS } from '../systems/data';
@@ -149,7 +149,7 @@ export class UIScene extends Phaser.Scene {
     this.gauges[0].pips.forEach((p, i) => p.setVisible(i < w.hero.maxCharge && w.hero.attackState === 'holding').setFillStyle(i < lvl ? PALETTES.celte.ambre : 0x4a3728));
     const weapon = WEAPONS[GameState.equipped];
     const modes = { agressif: 'Agressif', defensif: 'Défensif', pistage: 'Pistage' };
-    this.weaponText.setText(`${weapon ? weapon.name : 'Mains nues'}\nArgos : ${modes[GameState.behaviour]}`);
+    this.weaponText.setText(`${weapon ? weapon.name : 'Mains nues'}\nArgos : ${duo.actif ? 'Joueur 2' : modes[GameState.behaviour]}`);
     this.scentIcon.setAlpha(w.dog.smelling ? 1 : 0.25);
   }
 

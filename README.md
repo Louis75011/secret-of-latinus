@@ -4,9 +4,9 @@
 
 Action-RPG 16-bit en vue de dessus, **simili de Secret of Evermore** (Super Nintendo, 1995). Léo, jeune restaurateur d'art, et son chien Argos sont projetés dans la mémoire d'une sphère armillaire d'orichalque et remontent quatre strates de l'Europe antique, d'Occident en Orient. L'acte I (marais des Carnutes et Bibracte-des-Brumes) est jouable.
 
-Jeu **solo** : on dirige Léo, et Argos, le chien, est le compagnon piloté par l'ordinateur ; la touche Tab donne la main à Argos (trou de haie, dalle de pression, morsure, pistage). Il n'y a pas de mode deux joueurs.
+**Un ou deux joueurs.** En solo, on dirige Léo, et Argos, le chien, est piloté par l'ordinateur ; la touche Tab donne la main à Argos (trou de haie, dalle de pression, morsure, pistage). À deux (menu Pause ou Options, « Deux joueurs »), le second joueur dirige Argos : la caméra cadre les deux, aucun ne sort de l'écran, et celui qui tombe se relève au bout de 8 secondes près de l'autre. Léo garde les dialogues, les armes, l'alchimie et l'anneau.
 
-Version 1.1.0. Clavier, manette (Steam Deck compris) ou écran tactile (croix et boutons, comme les autres jeux de la salle), plein écran avec F, installable comme application (PWA). Fait avec Vite, TypeScript et Phaser 3.90, en 480 x 270 pixels natifs avec zoom entier (rendu net, sans flou). Tout le graphisme et tout le son sont produits par du code : aucun fichier image ou audio n'est nécessaire pour jouer.
+Version 1.2.0. Clavier, manette (Steam Deck compris) ou écran tactile (croix et boutons, comme les autres jeux de la salle), plein écran avec F, installable comme application (PWA). Fait avec Vite, TypeScript et Phaser 3.90, en 480 x 270 pixels natifs avec zoom entier (rendu net, sans flou). Tout le graphisme et tout le son sont produits par du code : aucun fichier image ou audio n'est nécessaire pour jouer.
 
 ## Principe
 
@@ -31,6 +31,10 @@ Version 1.1.0. Clavier, manette (Steam Deck compris) ou écran tactile (croix et
 | Valider / fermer | Espace / Échap ou Entrée | A / B ou Y |
 | Pause (menu commun : volumes, difficulté, commandes) | Échap | Start |
 | Plein écran | F | - |
+| Joueur 2 : marcher | Flèches (sans manette) | 2e manette |
+| Joueur 2 : mordre / creuser | Maj droite ou Pavé 0 / touche ! ou Pavé . | A de la 2e manette |
+
+Manettes à deux : la première à Léo, la seconde à Argos ; avec une seule manette et un clavier, elle va à Argos et Léo se joue au clavier (sans clavier, comme sur Steam Deck, elle reste à Léo et il en faut une seconde pour Argos) ; sans manette, le clavier est partagé (Léo sur ZQSD, Argos sur les flèches). Au toucher, le second joueur a besoin d'une manette ou d'un clavier.
 
 Au toucher : croix glissante à gauche, boutons RETOUR, ARGOS (bascule), ACTION, ANNEAU et COUP à droite ; toucher l'image vaut ACTION ; le bouton de pause du socle est en haut à gauche, le plein écran en haut à droite. Tenir le téléphone en paysage donne une image bien plus grande.
 
@@ -54,6 +58,7 @@ npm run build
 node tests/nettete.mjs                 # zoom entier, texte à 3 couleurs, 8 combinaisons de taille et de densité
 node tests/parcours.mjs                # titre, options, clavier, manette simulée, souris, sauvegarde, pause, difficulté
 node tests/mobile.mjs                  # téléphone en portrait et en paysage : croix, boutons, titre au doigt, pause
+node tests/duo.mjs                     # deux joueurs : clavier partagé, une et deux manettes, laisse, relève
 node tests/audio_regles.mjs            # règles de volume : geste initial, dialogue, pause, perte du focus
 node tools/verifier_audio.mjs          # rendu hors ligne de chaque thème (silence, NaN, pic, boucle) + WAV dans tmp-audio/
 node tests/vues.mjs tmp-captures/v     # captures d'écran de référence

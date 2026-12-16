@@ -6,7 +6,7 @@ import { UIScene } from './scenes/UIScene';
 import { TitleScene, COMMANDES } from './scenes/TitleScene';
 import { Salle } from './systems/Salle';
 import { Musique } from './audio/Musique';
-import { controls } from './input/Controls';
+import { controls, controls2, duo } from './input/Controls';
 import { GameState } from './systems/GameState';
 import { Settings } from './systems/Settings';
 
@@ -63,7 +63,11 @@ function demarrer(): void {
   Settings.onChange(ajuster);
 
   controls.attach();
-  game.events.on(Phaser.Core.Events.PRE_STEP, () => controls.update());
+  controls2.attach();
+  game.events.on(Phaser.Core.Events.PRE_STEP, () => {
+    controls.update();
+    controls2.update();
+  });
 
   // Écrans tactiles : croix glissante à gauche, boutons à droite (tactile.js commun à la salle de jeux),
   // transformés en touches du clavier, donc lus par `controls` comme le reste. Menu Pause : bouton du socle.
@@ -122,7 +126,10 @@ function demarrer(): void {
     onVolume: (v: { music: number; sfx: number }) => window.dispatchEvent(new CustomEvent('latinus-volume', { detail: v })),
     difficulty: true,
     onDifficulty: () => undefined,
-    toggles: [{ label: "Secousses d'écran", get: () => Settings.secousses, set: (v: boolean) => Settings.set('secousses', v) }],
+    toggles: [
+      { label: 'Deux joueurs (Argos au joueur 2)', get: () => duo.actif, set: (v: boolean) => (duo.actif = v) },
+      { label: "Secousses d'écran", get: () => Settings.secousses, set: (v: boolean) => Settings.set('secousses', v) }
+    ],
     controls: COMMANDES.map(([a, k, p]) => [a, k, p || '-']),
     onPause: () => ui()?.pauseSalle(),
     onResume: () => ui()?.reprendreSalle(),
@@ -148,6 +155,7 @@ function demarrer(): void {
       { title: 'Se déplacer et frapper', text: 'ZQSD ou les flèches pour marcher (stick gauche à la manette). Espace frappe ; maintenu, il charge le coup.' },
       { title: 'Argos, votre chien', text: 'Tab (Select) vous fait diriger Argos. Il flaire les gisements, se glisse sous les haies et mord les bêtes.' },
       { title: "L'anneau", text: "Entrée (Y) ouvre le menu en anneau : armes, formules d'alchimie, objets et comportement d'Argos." },
+      { title: 'À deux', text: 'Menu Pause, « Deux joueurs » : le second dirige Argos, avec la 2e manette ou les flèches (Maj droite mord, la touche ! creuse).' },
       { title: 'Au toucher', text: 'Croix à gauche, boutons à droite : COUP, ACTION, ANNEAU, ARGOS (bascule) et RETOUR. Toucher l\'image vaut ACTION. En paysage et en plein écran (coin haut droit), l\'image est plus grande.' },
       { title: 'Pause et réglages', text: 'Échap (Start) : pause, volumes, difficulté, commandes, retour au titre.' }
     ]

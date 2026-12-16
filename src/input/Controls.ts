@@ -13,7 +13,19 @@
  * | Bascule compagnon   | Tab                     | Select / LB        |
  * | Menu en anneau      | Entrée                  | Y                  |
  * | Pause               | Échap                   | Start              |
+ *
+ * Deux joueurs (`duo.actif`) : le second dirige Argos.
+ *  - deux manettes : la première à Léo, la seconde à Argos ;
+ *  - une seule manette et un clavier : la manette va à Argos, Léo se joue au clavier ;
+ *  - une seule manette sans clavier (Steam Deck) : elle reste à Léo, Argos attend une seconde manette ;
+ *  - sans manette : clavier partagé, Léo sur ZQSD, Argos sur les flèches (Maj droite : mordre, « ! » : creuser).
  */
+
+/** Choix « deux joueurs », valable pour la séance (non mémorisé). */
+export const duo = { actif: false };
+
+/** Vrai dès qu'une touche a été frappée : sans clavier, l'unique manette ne doit jamais quitter Léo. */
+let clavierVu = false;
 
 export type Action =
   | 'up' | 'down' | 'left' | 'right'
@@ -41,7 +53,23 @@ const PADMAP: Partial<Record<Action, number[]>> = {
   swap: [8, 4], ring: [3], pause: [9]
 };
 
+/** Joueur 2 au clavier (seulement sans manette). Les autres actions restent au joueur 1. */
+const KEYMAP_J2: Partial<Record<Action, string[]>> = {
+  up: ['ArrowUp'],
+  down: ['ArrowDown'],
+  left: ['ArrowLeft'],
+  right: ['ArrowRight'],
+  attack: ['ShiftRight', 'Numpad0'],
+  interact: ['Slash', 'NumpadDecimal']
+};
+const FLECHES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
 const PREVENT = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace']);
+/** Retenues seulement à deux, pour ne pas gêner la saisie d'un code de sauvegarde. */
+const PREVENT_J2 = new Set(['Slash', 'Numpad0', 'NumpadDecimal']);
+
+const manettes = (): Gamepad[] =>
+  Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter((p): p is Gamepad => !!p && p.connected);
 
 class Controls {
   private keys = new Set<string>();
@@ -54,14 +82,17 @@ class Controls {
   /** Vrai si une manette a été utilisée en dernier (pour les libellés d'aide). */
   padActive = false;
 
+  constructor(private readonly joueur: 1 | 2 = 1) {}
+
   attach(): void {
     if (this.attached) return;
     this.attached = true;
     window.addEventListener('keydown', (e) => {
-      if (PREVENT.has(e.code)) e.preventDefault();
+      if (PREVENT.has(e.code) || (duo.actif && PREVENT_J2.has(e.code))) e.preventDefault();
       if (!e.repeat) this.tapped.add(e.code);
       this.keys.add(e.code);
       this.padActive = false;
+      clavierVu = true;
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
@@ -75,8 +106,18 @@ class Controls {
   }
 
   private pad(): Gamepad | null {
-    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
-    return pads.find((p): p is Gamepad => !!p && p.connected) ?? null;
+    const pads = manettes();
+    const uneAArgos = pads.length === 1 && clavierVu;
+    if (this.joueur === 2) return duo.actif ? (pads[1] ?? (uneAArgos ? pads[0] : null)) : null;
+    if (duo.actif && uneAArgos) return null;
+    return pads[0] ?? null;
+  }
+
+  /** Touches clavier de ce joueur pour une action. */
+  private touches(a: Action): string[] {
+    const sansManette = manettes().length === 0;
+    if (this.joueur === 2) return duo.actif && sansManette ? (KEYMAP_J2[a] ?? []) : [];
+    return duo.actif && sansManette ? KEYMAP[a].filter((k) => !FLECHES.has(k)) : KEYMAP[a];
   }
 
   /** Appelé une fois par pas de jeu (PRE_STEP). */
@@ -95,7 +136,7 @@ class Controls {
       }
     }
     (Object.keys(KEYMAP) as Action[]).forEach((a) => {
-      let down = KEYMAP[a].some((k) => this.keys.has(k) || this.tapped.has(k));
+      let down = this.touches(a).some((k) => this.keys.has(k) || this.tapped.has(k));
       const btns = PADMAP[a];
       if (pad && btns) {
         const p = btns.some((i) => pad.buttons[i]?.pressed);
@@ -145,4 +186,8 @@ class Controls {
   }
 }
 
-export const controls = new Controls();
+/** À deux, le joueur 2 n'a encore rien pour jouer (une manette, pas de clavier). */
+export const argosSansCommande = (): boolean => manettes().length === 1 && !clavierVu;
+
+export const controls = new Controls(1);
+export const controls2 = new Controls(2);
